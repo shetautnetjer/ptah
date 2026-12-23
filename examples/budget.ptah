@@ -1,0 +1,5 @@
+ptah 1
+observe count i64 dataset read ledger count
+let allocation = count * 2
+verify correct = allocation == 18
+yield allocation after correct

@@ -1,0 +1,52 @@
+#pragma once
+
+#include "adi/operators.hpp"
+
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace adi::ptah {
+
+// The caller supplies a trusted snapshot, scoped to a single authority per key.
+struct Key {
+    std::string subject, scope, source;
+    auto operator<=>(const Key&) const = default;
+};
+
+struct Head {
+    std::uint64_t revision{0}; // positive decimal within this authority, zero means unknown
+    RunGeneration run{};
+    AttemptGeneration attempt{};
+    Epoch epoch{};
+};
+
+struct Claim {
+    std::string id;
+    Key key;
+    std::string field;
+    TypedValue expected;
+    std::vector<std::string> requires_verified;
+};
+
+enum class Verdict { verified, refuted, deferred };
+
+struct Finding {
+    Verdict verdict{Verdict::deferred};
+    std::string reason;
+    std::string receipt; // empty for deferred claims
+};
+
+using Heads = std::map<Key, Head>;
+using Report = std::map<std::string, Finding>;
+
+// Claims must be in dependency order. Reject malformed graphs with invalid_argument.
+// Verification never performs a side effect or grants execution authority.
+[[nodiscard]] Report verify(const std::vector<Claim>& claims, const Heads& heads,
+                            const std::vector<Observation>& observations);
+
+// Recheck every time. Never reuse an old outcome if evidence or dependencies changed.
+[[nodiscard]] std::set<std::string> invalidated(const Report& before, const Report& after);
+
+}  // namespace adi::ptah

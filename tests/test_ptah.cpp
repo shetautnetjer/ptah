@@ -1,0 +1,136 @@
+#include "adi/ptah.hpp"
+
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+
+namespace {
+using namespace adi;
+using namespace adi::ptah;
+
+int checks = 0;
+void check(bool ok, const char* desc) {
+    if (!ok) throw std::runtime_error(desc);
+    ++checks;
+}
+
+Observation evidence(const Claim& c, std::uint64_t revision) {
+    Observation o;
+    o.subject_id = c.key.subject;
+    o.permission_scope = c.key.scope;
+    o.provenance.source = c.key.source;
+    o.provenance.revision = std::to_string(revision);
+    o.uncertainty.abstained = false;
+    o.fields[c.field] = c.expected;
+    return o;
+}
+
+void test_evidence() {
+    Claim c{"count", {"asset", "read", "ledger"}, "quantity", TypedValue{std::int64_t{8}, "items"}, {}};
+    const auto a = evidence(c, 2);
+    const Heads heads{{c.key, Head{2}}};
+    auto verdict = [&](const std::vector<Observation>& events) {
+        return verify({c}, heads, events).at("count").verdict;
+    };
+    check(verdict({a}) == Verdict::verified, "measured value");
+    check(verdict({a, a}) == Verdict::verified, "repeat observation");
+    check(verdict({}) == Verdict::deferred, "missing observation");
+    for (auto k : {EvidenceKind::PREDICTION, EvidenceKind::REMEMBERED, static_cast<EvidenceKind>(250)}) {
+        auto b = a;
+        b.evidence_kind = k;
+        check(verdict({b}) == Verdict::deferred, "unverified evidence kind");
+        b.fields["quantity"].data = std::int64_t{0};
+        check(verdict({a, b}) == Verdict::verified, "prediction cannot overwrite a measurement");
+    }
+    auto b = a;
+    b.evidence_kind = EvidenceKind::VERIFIED_EFFECT;
+    check(verdict({b}) == Verdict::verified, "verified effect");
+    b.fields["quantity"].data = std::int64_t{9};
+    check(verdict({b}) == Verdict::refuted, "counterexample");
+    check(verdict({b, a}) == Verdict::deferred, "conflict");
+    check(verdict({a, b}) == Verdict::deferred, "reverse conflict");
+    b.provenance.revision = "1";
+    check(verdict({b, a}) == Verdict::verified, "superseded");
+    b.provenance.revision = "3";
+    check(verdict({a, b}) == Verdict::deferred, "outdated head");
+
+    auto missing = [&](auto mutate) {
+        auto altered = a;
+        mutate(altered);
+        check(verdict({altered}) == Verdict::deferred, "unsafe witness");
+    };
+    missing([](auto& o){ o.provenance.source = "other"; });
+    missing([](auto& o){ o.subject_id = "sibling"; });
+    missing([](auto& o){ o.permission_scope = "write"; });
+    missing([](auto& o){ o.run_generation.value++; });
+    missing([](auto& o){ o.attempt_generation.value++; });
+    missing([](auto& o){ o.epoch.value++; });
+    missing([](auto& o){ o.uncertainty.abstained = true; });
+    missing([](auto& o){ o.fields.clear(); });
+    missing([](auto& o){ o.fields.at("quantity").unit = "bytes"; });
+    missing([](auto& o){ o.fields.at("quantity").data = 8.0; });
+    missing([](auto& o){ o.fields.at("quantity").data = true; });
+    missing([](auto& o){ o.fields.at("quantity").precision++; });
+    for (auto bad : {"", "-1", "0", "02", "2x", "18446744073709551616"})
+        missing([&](auto& o){ o.provenance.revision = bad; });
+    c.expected.data = 8.0;
+    missing([](auto& o){ o.fields.at("quantity").data = std::numeric_limits<double>::infinity(); });
+}
+
+void test_dependencies() {
+    Claim input{"read", {"file", "read", "ledger"}, "settled", TypedValue{true}, {}};
+    Claim route{"route", {"job", "compute", "trace"}, "label", TypedValue{std::string("green")}, {"read"}};
+    Claim output{"output", {"report", "check", "test"}, "score", TypedValue{0.9, "ratio"}, {"route"}};
+    Claim other{"other", {"other", "check", "test"}, "valid", TypedValue{true}, {}};
+    const std::vector<Claim> graph{input, route, output, other};
+    Heads heads;
+    std::vector<Observation> obs;
+    for (const auto& c : graph) {
+        heads[c.key] = Head{1};
+        obs.push_back(evidence(c, 1));
+    }
+    const auto base = verify(graph, heads, obs);
+    for (const auto& c : graph) check(base.at(c.id).verdict == Verdict::verified, "graph verified");
+    check(invalidated(base, verify(graph, heads, obs)).empty(), "stable replay");
+    const std::set<std::string> changed{"read", "route", "output"};
+    heads[input.key].revision = 2;
+    auto waiting = verify(graph, heads, obs);
+    check(invalidated(base, waiting) == changed, "stale transitive reads");
+    check(waiting.at("output").verdict == Verdict::deferred, "transitive gate");
+    obs[0] = evidence(input, 2);
+    check(invalidated(base, verify(graph, heads, obs)) == changed, "new evidence, same answer");
+    obs[0].fields["settled"].data = false;
+    auto denied = verify(graph, heads, obs);
+    check(denied.at("read").verdict == Verdict::refuted, "explicit revocation");
+    check(denied.at("route").verdict == Verdict::deferred, "blocked dependent");
+    obs[0] = evidence(input, 1);
+    heads[input.key].revision = 1;
+    obs[0].provenance.content_sha256 = std::string(64, 'f');
+    check(invalidated(base, verify(graph, heads, obs)) == changed, "source change at same revision");
+    obs[0] = evidence(input, 1);
+    auto switched = graph;
+    switched[1].requires_verified = {"other"};
+    switched = {input, other, switched[1], output};
+    auto updated = verify(switched, heads, obs);
+    check(invalidated(base, updated) == std::set<std::string>{"route", "output"}, "updated read set");
+    heads.erase(other.key);
+    check(verify(switched, heads, obs).at("output").verdict == Verdict::deferred, "new read missing");
+    check(verify(graph, heads, obs).at("output").verdict == Verdict::verified, "unrelated branch");
+    check(invalidated(base, verify({input}, heads, obs)).size() == 3, "removed claims");
+    for (auto bad : std::vector<std::vector<Claim>>{{input, input}, {route}, {route, input}, {output, route}}) {
+        bool rejected = false;
+        try { (void)verify(bad, heads, obs); } catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected, "malformed graph");
+    }
+    input.requires_verified = {"read"};
+    bool self_rejected = false;
+    try { (void)verify({input}, heads, obs); } catch (const std::invalid_argument&) { self_rejected = true; }
+    check(self_rejected, "cycle");
+}
+}  // namespace
+
+int main() {
+    test_evidence();
+    test_dependencies();
+    std::cout << "PTAH-01 passed " << checks << " checks\n";
+}

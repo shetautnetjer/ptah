@@ -1,0 +1,115 @@
+name: Ptah verification and release artifacts
+on:
+  push:
+    branches: [main, edge, 'review/**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  records:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python3 -I scripts/check_records.py
+  gcc:
+    name: gcc-native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build with GCC and require OpenMP
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_OPENMP=ON
+          cmake --build build --parallel 2
+      - name: Exercise every required native test
+        run: |
+          python3 -I scripts/check_tests.py build --openmp
+          ctest --test-dir build --output-on-failure --no-tests=error
+  clang:
+    name: clang-sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      UBSAN_OPTIONS: halt_on_error=1
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build with Clang and ASan/UBSan
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DPTAH_ENABLE_SANITIZERS=ON
+          cmake --build build --parallel 2
+      - name: Exercise every required native test
+        run: |
+          python3 -I scripts/check_tests.py build
+          ctest --test-dir build --output-on-failure --no-tests=error
+  package:
+    name: package-consumer
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    needs: [records,gcc,clang]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and package the tested release candidate
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_OPENMP=ON
+          cmake --build build --parallel 2
+          python3 -I scripts/check_tests.py build --openmp
+          ctest --test-dir build --output-on-failure --no-tests=error
+          cpack --config build/CPackConfig.cmake -B dist
+          cd dist
+          sha256sum ptah-*.tar.gz > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          mkdir extracted
+          tar -xzf ptah-*.tar.gz -C extracted
+      - name: Exercise packaged CLI and installed consumer
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t dirs < <(find "$PWD/dist/extracted" -mindepth 1 -maxdepth 1 -type d)
+          [[ ${#dirs[@]} == 1 ]]
+          prefix="${dirs[0]}"
+          python3 -I scripts/check_installed.py "$prefix"
+          cmake -S tests/consumer -B consumer-build -DCMAKE_PREFIX_PATH="$prefix"
+          cmake --build consumer-build --parallel 2
+          ./consumer-build/consumer
+      - name: Preserve candidate archives and checksums
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ptah-linux-candidate-${{ github.sha }}
+          path: |
+            dist/ptah-*.tar.gz
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14
+  clean:
+    name: ptah-clean-merge
+    if: ${{ always() }}
+    needs: [records,gcc,clang,package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require actual success of all prerequisites
+        shell: bash
+        env:
+          RECORDS: ${{ needs.records.result }}
+          GCC: ${{ needs.gcc.result }}
+          CLANG: ${{ needs.clang.result }}
+          PACKAGE: ${{ needs.package.result }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha || '' }}
+        run: |
+          set -euo pipefail
+          for result in "$RECORDS" "$GCC" "$CLANG" "$PACKAGE"; do
+            [[ "$result" == success ]] || { printf '::error::Required job ended as %s\n' "${result:-missing}"; exit 1; }
+          done
+          printf 'Verified %s; PR head %s; base %s\n' "$GITHUB_SHA" "$PR_HEAD" "$PR_BASE"

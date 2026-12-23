@@ -1,0 +1,8 @@
+# Provenance
+
+Initial source is a selective, non-destructive snapshot from the public [Cognitive SDK](https://github.com/shetautnetjer/cognitive-sdk), with exact Git revisions and no copied private Git history. Original SDK derived from ADI; original public SDK attribution and license remain intact.
+
+- Base native verifier, JSON/operators/types/hash, original CLI/tests/adapter/docs and exact LICENSE: [911d597a](https://github.com/shetautnetjer/cognitive-sdk/tree/911d597a80200547acb2dbdc88bb0f66d3dc1ad3).
+- Bounded language frontend and contract tests/doc: [SDK draft #6](https://github.com/shetautnetjer/cognitive-sdk/pull/6), head [f4653661](https://github.com/shetautnetjer/cognitive-sdk/tree/f46536614e3ca285a7c58807fb5163f95c7f38ee).
+- Ordered multicore API, tests, benchmark and doc: [SDK draft #7](https://github.com/shetautnetjer/cognitive-sdk/pull/7), head [e8126dfe](https://github.com/shetautnetjer/cognitive-sdk/tree/e8126dfe955f4368edc0561353355db17ebccd10). Adapted documentation target names to Ptah::core/parallel and build library name only.
+- Packaging, consumer smoke, examples, project records and CI are standalone additions. No raw local traces, private source or model weights are published. Existing SDK draft status remains independent.

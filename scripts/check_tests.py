@@ -1,0 +1,17 @@
+"""Reject incomplete native CTest discovery, including missing OpenMP in its required lane."""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+build = Path(sys.argv[1]).resolve()
+required = {"ptah_typed_evidence", "ptah_parallel_ordered_batch",
+            "ptah_cli_wire_regression", "ptah_frontend_regression", "ptah_contract_regression"}
+if "--openmp" in sys.argv[2:]:
+    required.add("ptah_parallel_openmp_batch")
+result = subprocess.run(["ctest", "--test-dir", str(build), "--show-only=json-v1"],
+                        text=True, check=True, capture_output=True)
+actual = {t["name"] for t in json.loads(result.stdout)["tests"]}
+if not required.issubset(actual):
+    raise SystemExit(f"Required CTest targets absent: {sorted(required-actual)}")
+print(f"Required native tests present: {sorted(required)}")

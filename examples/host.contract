@@ -1,0 +1,5 @@
+contract 1
+output allocation i64
+require allocation consent bool memory read policy consent true
+require allocation nonnegative i64 dataset read ledger count >= 0
+derive allocation i64 dataset read ledger count * 2

@@ -1,0 +1,211 @@
+#include "adi/ptah.hpp"
+#include "adi/sha256.hpp"
+#include <algorithm>
+#include <charconv>
+#include <cctype>
+#include <fstream>
+#include <iostream>
+#include <iterator>
+#include <limits>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+using namespace adi;using namespace adi::ptah;
+enum class Type {I64,Bool,Text};
+struct Value {Type type;std::optional<TypedValue> v;std::set<std::string> deps;};
+struct Ins {std::vector<std::string> t;size_t line;};
+using Rows=std::vector<Ins>;
+void need(bool yes,const std::string&msg){if(!yes)throw std::runtime_error(msg);}
+bool name(const std::string&s){if(s.empty()||s.size()>128||s.starts_with("__")||!(std::isalpha((unsigned char)s[0])||s[0]=='_'))return false;return std::all_of(s.begin(),s.end(),[](unsigned char c){return std::isalnum(c)||c=='_'||c=='.'||c=='-';});}
+bool symbol(const std::string& s){
+    static const std::set<std::string> reserved{"true","false","ptah","observe","let","verify","emit","yield","after","i64","bool","text","head","obs"};
+    return name(s)&&!reserved.contains(s);
+}
+template<class T> std::optional<T> number(const std::string&s){T x{};auto [end,ec]=std::from_chars(s.data(),s.data()+s.size(),x);if(ec!=std::errc{}||end!=s.data()+s.size())return {};return x;}
+Type type(const std::string&s){if(s=="i64")return Type::I64;if(s=="bool")return Type::Bool;if(s=="text")return Type::Text;throw std::runtime_error("unknown type "+s);}
+TypedValue fallback(Type t){if(t==Type::I64)return TypedValue{int64_t{0}};if(t==Type::Bool)return TypedValue{false};return TypedValue{std::string{}};}
+std::optional<Value> literal(const std::string&s){
+ if(s=="true"||s=="false")return Value{Type::Bool,TypedValue{s=="true"},{}};
+ if(s.starts_with("s:")){need(s.size()>2&&s.size()<=256,"invalid text");for(unsigned char c:s.substr(2))need(std::isalnum(c)||c=='_'||c=='-'||c=='.'||c==':'||c=='/',"invalid text character");return Value{Type::Text,TypedValue{s.substr(2)}, {}};}
+ if(auto i=number<int64_t>(s))return Value{Type::I64,TypedValue{*i},{}};
+ return {};
+}
+Type value_type(const TypedValue&v){if(std::holds_alternative<int64_t>(v.data))return Type::I64;if(std::holds_alternative<bool>(v.data))return Type::Bool;if(std::holds_alternative<std::string>(v.data))return Type::Text;throw std::runtime_error("unsupported native type");}
+std::string read(const std::string&path){std::ifstream f(path,std::ios::binary);need(bool(f),"cannot open supplied input");std::string s;char b[4096];while(f){f.read(b,sizeof(b));s.append(b,(size_t)f.gcount());need(s.size()<=65536,"input too large");}need(f.eof(),"input read failed");return s;}
+Rows lex(const std::string&source,size_t max){
+ std::istringstream f(source);std::string line;Rows rows;size_t n=0;
+ while(std::getline(f,line)){++n;for(unsigned char c:line)need(c=='\t'||c=='\r'||(c>=32&&c<127),"non-ASCII or control byte");auto p=line.find('#');if(p!=std::string::npos)line.resize(p);std::istringstream ss(line);std::string t;Ins ins{{},n};while(ss>>t){need(t.size()<=256,"token too large");ins.t.push_back(t);}if(!ins.t.empty())rows.push_back(std::move(ins));need(rows.size()<=max,"too many records");}
+ return rows;
+}
+Type operand_type(const std::string&s,const std::map<std::string,Type>&env){if(auto l=literal(s))return l->type;auto it=env.find(s);need(it!=env.end(),"unknown value "+s);return it->second;}
+Rows compile(const std::string&s){
+ auto rows=lex(s,257);need(!rows.empty()&&rows[0].t==std::vector<std::string>{"ptah","1"},"expected ptah 1");rows.erase(rows.begin());
+ std::map<std::string,Type> env;std::set<std::string> ids,claims,emits;std::set<Key> keys;
+ for(const auto& in:rows){const auto&t=in.t;try{
+  if(t[0]=="observe"){need(t.size()==7&&symbol(t[1]),"observe NAME TYPE SUBJECT SCOPE SOURCE FIELD");need(ids.insert(t[1]).second,"duplicate symbol");for(size_t i=3;i<7;i++)need(name(t[i]),"bad source identifier");need(keys.insert({t[3],t[4],t[5]}).second,"one observed field per key in v0");env[t[1]]=type(t[2]);}
+  else if(t[0]=="let"){need(t.size()==6&&symbol(t[1])&&t[2]=="=","let NAME = VALUE OP VALUE");need(ids.insert(t[1]).second,"duplicate symbol");need(operand_type(t[3],env)==Type::I64&&operand_type(t[5],env)==Type::I64,"integer arithmetic only");need(t[4]=="+"||t[4]=="-"||t[4]=="*"||t[4]=="/","invalid arithmetic operator");env[t[1]]=Type::I64;}
+  else if(t[0]=="verify"){need(t.size()>=6&&symbol(t[1])&&t[2]=="=","verify NAME = VALUE CMP VALUE [after CLAIM ...]");need(ids.insert(t[1]).second,"duplicate symbol");auto a=operand_type(t[3],env),b=operand_type(t[5],env);need(a==b,"comparison type mismatch");need(t[4]=="=="||t[4]=="!="||(a==Type::I64&&(t[4]=="<"||t[4]=="<="||t[4]==">"||t[4]==">=")),"invalid comparison");if(t.size()>6){need(t.size()>=8&&t[6]=="after","after requires prior claims");std::set<std::string> deps;for(size_t i=7;i<t.size();i++)need(claims.contains(t[i])&&deps.insert(t[i]).second,"unknown/forward/duplicate dependency");}claims.insert(t[1]);}
+  else if(t[0]=="emit"){need(t.size()==2&&claims.contains(t[1])&&emits.insert(t[1]).second,"emit prior unique claim");}
+  else if(t[0]=="yield"){need(t.size()>=4&&env.contains(t[1])&&t[2]=="after","yield VALUE after CLAIM ...");need(emits.insert("__yield."+t[1]).second,"duplicate yield");std::set<std::string> ds;for(size_t i=3;i<t.size();i++)need(claims.contains(t[i])&&ds.insert(t[i]).second,"unknown/forward/duplicate yield dependency");}
+  else throw std::runtime_error("unknown instruction "+t[0]);
+ }catch(const std::exception&e){throw std::runtime_error("line "+std::to_string(in.line)+": "+e.what());}}
+ need(!emits.empty(),"no emit");return rows;
+}
+struct Snapshot {Heads heads;std::vector<Observation> obs;std::string digest;};
+Snapshot parse_snapshot(const std::string&s){
+ Snapshot z;z.digest=Sha256::hash_hex(s);auto rows=lex(s,1024);
+ for(auto&in:rows){const auto&t=in.t;
+ if(t[0]=="head"){need(t.size()==5,"head SUBJECT SCOPE SOURCE REV");for(size_t i=1;i<4;i++)need(name(t[i]),"bad head identifier");auto r=number<uint64_t>(t[4]);need(r.has_value()&&std::to_string(*r)==t[4],"invalid head revision");need(z.heads.emplace(Key{t[1],t[2],t[3]},Head{*r}).second,"duplicate head");}
+ else if(t[0]=="obs"){need(t.size()==10,"obs SUBJECT SCOPE SOURCE FIELD REV KIND STATE TYPE VALUE");for(size_t i=1;i<5;i++)need(name(t[i]),"bad observation identifier");auto r=number<uint64_t>(t[5]);need(r&&*r>0&&std::to_string(*r)==t[5],"invalid observation revision");
+  Observation o;o.subject_id=t[1];o.permission_scope=t[2];o.provenance.source=t[3];o.provenance.revision=t[5];o.uncertainty.abstained=false;
+  if(t[6]=="direct")o.evidence_kind=EvidenceKind::DIRECT_OBSERVATION;else if(t[6]=="effect")o.evidence_kind=EvidenceKind::VERIFIED_EFFECT;else if(t[6]=="predicted")o.evidence_kind=EvidenceKind::PREDICTION;else if(t[6]=="remembered")o.evidence_kind=EvidenceKind::REMEMBERED;else throw std::runtime_error("invalid evidence kind");
+  need(t[7]=="settled"||t[7]=="pending"||t[7]=="failed","invalid settlement");o.settlement_state=t[7];
+  auto v=literal(t[9]);need(v&&v->type==type(t[8]),"invalid typed snapshot value");o.fields[t[4]]=*v->v;
+  std::string canonical;for(auto&x:t)canonical+=std::to_string(x.size())+"#"+x;o.provenance.content_sha256=Sha256::hash_hex(canonical);z.obs.push_back(std::move(o));
+ }else throw std::runtime_error("unknown snapshot record");
+ }return z;
+}
+
+struct Obligation{std::string label;Key key;std::string field;TypedValue expected;std::string op;};
+struct Derivation{Key key;std::string field;Type type;std::string op;std::optional<Value> rhs;};
+struct OutputContract{Type type;std::vector<Obligation> requirements;std::optional<Derivation> derivation;};
+struct Contract{std::map<std::string,OutputContract> outputs;std::string digest;};
+Contract parse_contract(const std::string& text,const Rows& program){
+ Contract c{{},Sha256::hash_hex(text)};auto rows=lex(text,257);
+ need(!rows.empty()&&rows[0].t==std::vector<std::string>{"contract","1"},"expected contract 1");rows.erase(rows.begin());
+ for(auto&in:rows){auto&t=in.t;
+ if(t[0]=="output"){need(t.size()==3&&symbol(t[1]),"output NAME TYPE");need(c.outputs.emplace(t[1],OutputContract{type(t[2]),{}, {}}).second,"duplicate contract output");}
+ else if(t[0]=="require"){
+  need((t.size()==9||t.size()==10)&&c.outputs.contains(t[1])&&symbol(t[2]),"require OUTPUT LABEL TYPE SUBJECT SCOPE SOURCE FIELD [CMP] VALUE");
+  auto&out=c.outputs.at(t[1]);need(t[2]!="source"&&t[2]!="relation","reserved contract label");need(std::none_of(out.requirements.begin(),out.requirements.end(),[&](const Obligation&o){return o.label==t[2];}),"duplicate contract requirement");
+  for(size_t i=4;i<8;i++)need(name(t[i]),"bad requirement source identifier");
+  auto op=t.size()==9?std::string("=="):t[8];auto v=literal(t.back());need(v&&v->type==type(t[3]),"bad requirement typed value");need(op=="=="||op=="!="||(v->type==Type::I64&&(op=="<"||op=="<="||op==">"||op==">=")),"bad requirement comparison");
+  out.requirements.push_back({t[2],{t[4],t[5],t[6]},t[7],*v->v,op});
+ }else if(t[0]=="derive"){
+  need((t.size()==8||t.size()==9)&&c.outputs.contains(t[1]),"derive OUTPUT TYPE SUBJECT SCOPE SOURCE FIELD copy | OP VALUE");
+  auto&out=c.outputs.at(t[1]);auto ty=type(t[2]);need(!out.derivation&&ty==out.type,"duplicate/type mismatch derivation");
+  for(size_t i=3;i<7;i++)need(name(t[i]),"bad derivation source identifier");
+  std::optional<Value> rhs;
+  if(t[7]=="copy")need(t.size()==8,"copy takes no operand");
+  else{need(t.size()==9&&ty==Type::I64&&(t[7]=="+"||t[7]=="-"||t[7]=="*"||t[7]=="/"),"checked i64 literal derivation only");rhs=literal(t[8]);need(rhs&&rhs->type==Type::I64,"invalid derivation literal");}
+  out.derivation=Derivation{{t[3],t[4],t[5]},t[6],ty,t[7],rhs};
+ }else throw std::runtime_error("unknown contract record");
+ }
+ std::set<std::string> seen;for(auto&i:program)if(i.t[0]=="yield")seen.insert(i.t[1]);
+ need(!seen.empty()&&seen.size()==c.outputs.size(),"contract must cover each yield exactly");
+ for(auto&name:seen)need(c.outputs.contains(name)&&c.outputs.at(name).derivation.has_value(),"missing output derivation");
+ return c;
+}
+std::optional<TypedValue> current_value(const Snapshot& z,const Key&k,const std::string&field,Type ty){
+ auto hi=z.heads.find(k);
+ if(hi!=z.heads.end()&&hi->second.revision>0)
+ for(const auto&o:z.obs)if(o.subject_id==k.subject&&o.permission_scope==k.scope&&o.provenance.source==k.source&&o.provenance.revision==std::to_string(hi->second.revision)&&(o.evidence_kind==EvidenceKind::DIRECT_OBSERVATION||o.evidence_kind==EvidenceKind::VERIFIED_EFFECT)&&o.settlement_state=="settled"){
+  auto fi=o.fields.find(field);if(fi!=o.fields.end()&&value_type(fi->second)==ty)return fi->second;
+ }
+ return {};
+}
+Value get(const std::string&s,const std::map<std::string,Value>&env){if(auto v=literal(s))return *v;return env.at(s);}
+std::set<std::string> deps(const Value&a,const Value&b){auto d=a.deps;d.insert(b.deps.begin(),b.deps.end());return d;}
+Value calc(const Value&a,const Value&b,const std::string&op){
+ Value c{Type::I64,{},deps(a,b)};if(!a.v||!b.v)return c;
+ auto x=std::get<int64_t>(a.v->data),y=std::get<int64_t>(b.v->data);int64_t r{};bool overflow=false;
+ if(op=="+")overflow=__builtin_add_overflow(x,y,&r);else if(op=="-")overflow=__builtin_sub_overflow(x,y,&r);else if(op=="*")overflow=__builtin_mul_overflow(x,y,&r);else {if(y==0||(x==std::numeric_limits<int64_t>::min()&&y==-1))return c;r=x/y;}
+ if(!overflow)c.v=TypedValue{r};
+ return c;
+}
+std::optional<bool> cmp(const Value&a,const Value&b,const std::string&op){
+ if(!a.v||!b.v)return {};
+ if(op=="==")return *a.v==*b.v;
+ if(op=="!=")return !(*a.v==*b.v);
+ auto x=std::get<int64_t>(a.v->data),y=std::get<int64_t>(b.v->data);
+ if(op=="<")return x<y;
+ if(op=="<=")return x<=y;
+ if(op==">")return x>y;
+ return x>=y;
+}
+std::string label(Verdict v){if(v==Verdict::verified)return "verified";if(v==Verdict::refuted)return "refuted";return "deferred";}
+int execute(const Rows&rows,const std::string&program,Snapshot z,const std::optional<Contract>& contract){
+ std::map<std::string,Value> env;std::map<std::string,Value> yields;std::vector<Claim> claims;std::vector<std::string> emits;auto ph=Sha256::hash_hex(program);
+ for(auto&in:rows){auto&t=in.t;
+ if(t[0]=="observe"){
+  Key k{t[3],t[4],t[5]};auto ty=type(t[2]);std::string id="__obs."+t[1];Value v{ty,{}, {id}};
+  v.v=current_value(z,k,t[6],ty);
+  claims.push_back({id,k,t[6],v.v.value_or(fallback(ty)),{}});env.emplace(t[1],std::move(v));
+ }else if(t[0]=="let"){env.emplace(t[1],calc(get(t[3],env),get(t[5],env),t[4]));}
+ else if(t[0]=="verify"){
+  auto a=get(t[3],env),b=get(t[5],env);auto ds=deps(a,b);for(size_t j=7;j<t.size();j++)ds.insert(t[j]);
+  Key k{"__calc."+t[1],"compute","__ptah_eval"};z.heads.emplace(k,Head{1});
+  claims.push_back({t[1],k,"value",TypedValue{true},std::vector<std::string>(ds.begin(),ds.end())});
+  if(auto result=cmp(a,b,t[4])){Observation o;o.subject_id=k.subject;o.permission_scope=k.scope;o.provenance.source=k.source;o.provenance.revision="1";o.uncertainty.abstained=false;o.fields["value"]=TypedValue{*result};o.provenance.content_sha256=Sha256::hash_hex(ph+"#"+t[1]+"#"+(*result?"1":"0"));z.obs.push_back(std::move(o));}
+ }else if(t[0]=="yield"){
+  auto v=env.at(t[1]);auto ds=v.deps;for(size_t j=3;j<t.size();j++)ds.insert(t[j]);
+  auto id="__yield."+t[1];
+  if(contract){
+   const auto&out=contract->outputs.at(t[1]);need(out.type==v.type,"yield/contract type mismatch");
+   auto prefix="__contract."+t[1]+".";
+   for(const auto&r:out.requirements){
+    auto rid=prefix+r.label;
+    if(r.op=="==")claims.push_back({rid,r.key,r.field,r.expected,{}});
+    else{
+     auto oid=rid+".source";auto ty=value_type(r.expected);Value actual{ty,current_value(z,r.key,r.field,ty),{oid}},expect{ty,r.expected,{}};
+     claims.push_back({oid,r.key,r.field,actual.v.value_or(fallback(ty)),{}});
+     Key k{rid,"compute","__ptah_contract"};z.heads.emplace(k,Head{1});claims.push_back({rid,k,"value",TypedValue{true},{oid}});
+     if(auto outcome=cmp(actual,expect,r.op)){Observation o;o.subject_id=k.subject;o.permission_scope=k.scope;o.provenance.source=k.source;o.provenance.revision="1";o.uncertainty.abstained=false;o.fields["value"]=TypedValue{*outcome};o.provenance.content_sha256=Sha256::hash_hex(contract->digest+"#"+z.digest+"#"+ph+"#"+rid+"#"+(*outcome?"1":"0"));z.obs.push_back(std::move(o));}
+    }
+    ds.insert(rid);
+   }
+   const auto&d=*out.derivation;auto sid=prefix+"source",rid=prefix+"relation";
+   Value observed{d.type,current_value(z,d.key,d.field,d.type),{sid}};
+   claims.push_back({sid,d.key,d.field,observed.v.value_or(fallback(d.type)),{}});
+   Value desired=d.op=="copy"?observed:calc(observed,*d.rhs,d.op);
+   Key relation{rid,"compute","__ptah_contract"};z.heads.emplace(relation,Head{1});
+   claims.push_back({rid,relation,"value",desired.v.value_or(fallback(d.type)),{sid}});
+   if(v.v&&desired.v){Observation o;o.subject_id=relation.subject;o.permission_scope=relation.scope;o.provenance.source=relation.source;o.provenance.revision="1";o.uncertainty.abstained=false;o.fields["value"]=*v.v;o.provenance.content_sha256=Sha256::hash_hex(contract->digest+"#"+z.digest+"#"+ph+"#"+rid);z.obs.push_back(std::move(o));}
+   ds.insert(rid);
+  }
+  Key k{id,"compute","__ptah_eval"};z.heads.emplace(k,Head{1});
+  claims.push_back({id,k,"value",v.v.value_or(fallback(v.type)),std::vector<std::string>(ds.begin(),ds.end())});
+  if(v.v){Observation o;o.subject_id=k.subject;o.permission_scope=k.scope;o.provenance.source=k.source;o.provenance.revision="1";o.uncertainty.abstained=false;o.fields["value"]=*v.v;o.provenance.content_sha256=Sha256::hash_hex(ph+"#"+(contract?contract->digest+"#"+z.digest:std::string{})+"#"+id);z.obs.push_back(std::move(o));}
+  yields.emplace(id,v);emits.push_back(id);
+ }else emits.push_back(t[1]);
+ }
+ auto r=verify(claims,z.heads,z.obs);bool ok=true;bool atomic_pass=true;if(contract)for(const auto&[id,v]:yields){(void)v;if(r.at(id).verdict!=Verdict::verified)atomic_pass=false;}
+ for(auto&id:emits){
+  auto&f=r.at(id);auto yi=yields.find(id);const bool withheld=contract&&yi!=yields.end()&&!atomic_pass&&f.verdict==Verdict::verified;ok=ok&&!withheld&&f.verdict==Verdict::verified;
+  std::cout<<"{\"claim\":\""<<(yi==yields.end()?id:id.substr(8))<<"\",\"verdict\":\""<<(withheld?"deferred":label(f.verdict))<<"\",\"reason\":\""<<(withheld?"contract_atomic_release":f.reason)<<"\",\"receipt\":\""<<(withheld?"":f.receipt)<<"\",\"program_sha256\":\""<<ph<<"\"";
+  if(yi!=yields.end()){
+   auto&v=yi->second;std::cout<<",\"type\":\""<<(v.type==Type::I64?"i64":v.type==Type::Bool?"bool":"text")<<"\",\"value\":";
+   if(withheld||f.verdict!=Verdict::verified||!v.v)std::cout<<"null";
+   else if(v.type==Type::I64)std::cout<<std::get<int64_t>(v.v->data);
+   else if(v.type==Type::Bool)std::cout<<(std::get<bool>(v.v->data)?"true":"false");
+   else std::cout<<"\""<<std::get<std::string>(v.v->data)<<"\"";
+  }
+  if(contract&&yi!=yields.end()){
+   std::cout<<",\"contract_sha256\":\""<<contract->digest<<"\",\"snapshot_sha256\":\""<<z.digest<<"\",\"blockers\":[";
+   std::map<std::string,const Claim*> byid;for(const auto&cl:claims)byid.emplace(cl.id,&cl);
+   std::vector<std::string> stack{id};if(withheld)for(const auto&[other,value]:yields){(void)value;if(r.at(other).verdict!=Verdict::verified)stack.push_back(other);}std::set<std::string> visited;bool first=true;
+   while(!stack.empty()){
+    auto cid=stack.back();stack.pop_back();if(!visited.insert(cid).second)continue;const auto&finding=r.at(cid);auto cl=byid.at(cid);
+    if(finding.verdict==Verdict::verified)continue;
+    if(finding.reason=="unverified_dependency"){
+     for(auto dep:cl->requires_verified)stack.push_back(dep);
+    }else{
+     if(!first)std::cout<<",";
+     first=false;
+     std::cout<<"{\"id\":\""<<cid<<"\",\"verdict\":\""<<label(finding.verdict)<<"\",\"reason\":\""<<finding.reason<<"\",\"subject\":\""<<cl->key.subject<<"\",\"scope\":\""<<cl->key.scope<<"\",\"source\":\""<<cl->key.source<<"\",\"field\":\""<<cl->field<<"\"}";
+    }
+   }
+   std::cout<<"]";
+  }
+  std::cout<<"}\n";
+ }
+ return ok?0:2;
+}
+int main(int argc,char**argv){try{
+ need(argc>=3,"usage: ptah --check FILE | --run FILE SNAPSHOT");std::string cmd=argv[1];auto source=read(argv[2]);auto rows=compile(source);
+ if(cmd=="--check"&&argc==3){std::cout<<"compiled "<<rows.size()<<" instructions\n";return 0;}
+ need(cmd=="--run"&&(argc==4||argc==6),"usage: ptah --check FILE | --run FILE SNAPSHOT [--contract HOST_CONTRACT]");
+ std::optional<Contract> contract;if(argc==6){need(std::string(argv[4])=="--contract","expected --contract");contract=parse_contract(read(argv[5]),rows);}
+ return execute(rows,source,parse_snapshot(read(argv[3])),contract);
+ }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}}

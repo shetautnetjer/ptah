@@ -1,0 +1,32 @@
+# Ptah
+
+**An agent-native language and evidence runtime, built on C++20.** Experimental v0.1.0 development baseline, not production-ready.
+
+Ptah expresses typed observations, checked computations, and explicit evidence obligations. A candidate can emit a value or defer; the host owns authoritative source identity, snapshot authenticity, scope, current revision and the output contract. A hash or successful proof does not grant authority to act.
+
+## Build and try
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --parallel 2
+ctest --test-dir build --output-on-failure --no-tests=error
+build/ptah --check examples/budget.ptah
+build/ptah --run examples/budget.ptah examples/current.snapshot --contract examples/host.contract
+```
+
+The independently supplied current fixture yields integer 18; replacing it with `examples/stale.snapshot` defers and yields no value. These are synthetic examples, not proof of actual world state.
+
+- [Language and host contracts](docs/ptah-language.md)
+- [Native typed evidence and legacy verifier](docs/ptah.md)
+- [Bounded parallel library](docs/parallel.md) (`Ptah::parallel`, optional OpenMP)
+- [Source provenance](PROVENANCE.md)
+- [Research reports](https://github.com/shetautnetjer/cognitive-harness-research)
+- [Research website](https://shetautnetjer.org)
+
+## Project direction
+
+Ptah is a standalone language/toolchain project. It uses a portable C++ core and additive library interface. The existing Cognitive SDK continues to own integration; LANG-01 is a separate replay research project. This snapshot preserves ABI namespace `adi::` for compatibility; do not link both duplicate libraries into a single process until the SDK adapter transition is reviewed. Upstream SDK drafts #6 and #7 are not represented as merged or silently replaced.
+
+The initial language is bounded, read-only and interpreted after parsing and type-checking. General compiler safety, source authentication, effects, heterogeneous graphs, persistent pools and CUDA execution are research directions, not shipped language capabilities. Prior isolated CPU/CUDA evidence is linked through research reports; no general performance guarantee. Use case-specific capacity and worker budgets.
+
+Builds, installed package consumers, branch checks and packaging are checked by GitHub Actions. Only reviewed tagged assets may be promoted; the initial project version is an experimental baseline, not a stable release. Existing license and restrictions are preserved verbatim in [LICENSE](LICENSE).
