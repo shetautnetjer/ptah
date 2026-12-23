@@ -1,5 +1,8 @@
 import ctypes as C, itertools, random, subprocess, json, pathlib, collections, argparse, hashlib
 if not __debug__: raise SystemExit("assertions must remain enabled")
+import platform
+if platform.system() != "Linux" or platform.machine().lower() not in {"x86_64","amd64"}:
+    raise SystemExit("owned binary fixture requires x86-64 Linux SysV ABI")
 parser=argparse.ArgumentParser(description="Controlled tests of our four owned synthetic functions.")
 parser.add_argument("--work",required=True,type=pathlib.Path)
 parser.add_argument("--ptah-verify",required=True,type=pathlib.Path)

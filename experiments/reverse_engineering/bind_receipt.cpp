@@ -1,3 +1,6 @@
+#if !defined(__linux__) || !defined(__x86_64__)
+#error "owned binary fixture requires x86-64 Linux SysV ABI"
+#endif
 #include "adi/ptah.hpp"
 #include "adi/sha256.hpp"
 #include <charconv>

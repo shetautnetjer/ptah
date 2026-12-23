@@ -1,5 +1,8 @@
 import argparse,ctypes,json,pathlib,subprocess,hashlib,copy
 if not __debug__: raise SystemExit("assertions must remain enabled")
+import platform
+if platform.system() != "Linux" or platform.machine().lower() not in {"x86_64","amd64"}:
+    raise SystemExit("owned binary fixture requires x86-64 Linux SysV ABI")
 p=argparse.ArgumentParser()
 p.add_argument("--work",required=True,type=pathlib.Path)
 p.add_argument("--binder",required=True,type=pathlib.Path)
