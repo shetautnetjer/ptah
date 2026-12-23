@@ -41,7 +41,8 @@ if __name__=='__main__':
         assert go(c,s,8)[1]=='stale_inventory'
         assert go(c,s,None)[0]=='invalid'
         assert go(contract(bad,7),snapshot(bad))[0]=='deferred'
-        assert go(contract(full,8),s,8)[2]!=v[2]
+        new=go(contract(full,8),s,8)
+        assert new[:2]==('verified','match') and new[2] and new[2]!=v[2],new
         assert go(c,s.replace('ledger 2','ledger 3'))[1]=='record_mismatch'
         assert go(c,'')[0]=='deferred'
         assert go(c.replace('member B','member A'))[0]=='invalid'

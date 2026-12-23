@@ -228,9 +228,12 @@ int main() {
     check(changed.reason=="dependency_changed" && changed.receipt.empty(),"mid-evaluation change");
     for(auto& view:views) view.dependencies=policy.dependencies;
     auto before=assess(policy,views,hash_records(raw,1));
+    auto same_parallel=assess(policy,views,hash_records(raw,2),2);
+    check(before.verdict==same_parallel.verdict && before.receipt==same_parallel.receipt,
+          "worker count preserves inventory receipt");
     ++policy.dependencies["upstream"];
     for(auto& view:views) view.dependencies=policy.dependencies;
-    auto after=assess(policy,views,hash_records(raw,2),2);
+    auto after=assess(policy,views,hash_records(raw,1),1);
     check(before.verdict==Verdict::verified && after.verdict==Verdict::verified &&
           before.receipt!=after.receipt,"dependency invalidates receipt");
     views[1].records.members.erase("bob");

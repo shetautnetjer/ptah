@@ -7,8 +7,10 @@ namespace adi::parallel {
 enum class Backend { serial, threads, openmp };
 
 // The legacy OpenMP entry points are per-translation-unit facilities.
-// Do not include this header in macro-neutral compiled core or SDK headers.
-[[nodiscard]] inline constexpr bool openmp_available() noexcept {
+// Keep internal linkage: independent translation units may select different
+// backends, but never use these in shared external inline definitions with
+// mixed flags. The compiled core and SDK use thread_batch.hpp instead.
+[[nodiscard]] static inline constexpr bool openmp_available() noexcept {
 #ifdef _OPENMP
     return true;
 #else
@@ -20,7 +22,7 @@ enum class Backend { serial, threads, openmp };
 // and independent; this is not a dependency scheduler, proof or authority gate.
 // No output is returned if any callback or worker creation throws.
 template<class T, class F>
-[[nodiscard]] auto ordered_map(std::span<const T> input, const F& evaluate,
+[[nodiscard]] static auto ordered_map(std::span<const T> input, const F& evaluate,
                                unsigned workers, Backend backend = Backend::threads) {
     if (!workers || workers > max_workers) throw std::invalid_argument("worker bound");
     if (backend == Backend::serial) return ordered_thread_map(input, evaluate, 1);
