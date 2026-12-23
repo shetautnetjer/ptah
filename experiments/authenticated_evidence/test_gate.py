@@ -29,7 +29,7 @@ def key(name):
     der=run(["openssl","pkey","-in",path,"-pubout","-outform","DER"])
     assert der[:12]==bytes.fromhex("302a300506032b6570032100") and len(der)==44
     return path,der[12:].hex()
-keys={k:key(k) for k in ("gdb","native","rogue")}
+keys={k:key(k) for k in ("gdb","native","rogue","rogue2")}
 db=root/"challenges.sqlite"
 def connect():
     return sqlite3.connect(db,timeout=30,isolation_level=None)
@@ -61,13 +61,13 @@ def envelope(req,role,value,log,keyname=None):
 def direct(req,g,n,pins=None):
     p=pins or (keys["gdb"][1],keys["native"][1])
     return run([gate,*req,*p,*g,*n]).decode().strip().split()
-def submit(req,g,n,pins=None):
+def submit(req,g,n):
     with contextlib.closing(connect()) as c:
         c.execute("BEGIN IMMEDIATE")
         row=c.execute("SELECT artifact,revision,a,b,pred,consumed,deadline FROM challenge WHERE nonce=?",(req[0],)).fetchone()
         if not row or row[:-1]!=(*req[1:],0) or row[-1]<=time.time() or c.execute("SELECT artifact,revision FROM head WHERE singleton=1").fetchone()!=tuple(req[1:3]):
             c.execute("ROLLBACK");return ["defer","-"]
-        verdict=direct(req,g,n,pins)
+        verdict=direct(req,g,n)
         if verdict[0] in ("verified","refuted"):
             if row[-1]<=time.time():
                 c.execute("ROLLBACK");return ["defer","-"]
@@ -90,7 +90,19 @@ g=envelope(q,"gdb",127,b"actual gdb");n=envelope(q,"native",127,b"actual native"
 rogue=envelope(q,"gdb",127,b"fake","rogue")
 assert submit(q,rogue,n)==["defer","-"]
 assert submit(q,n,g)==["defer","-"]
-assert submit(q,g,n,(keys["gdb"][1],keys["gdb"][1]))==["defer","-"]
+assert direct(q,g,n,(keys["gdb"][1],keys["gdb"][1]))==["defer","-"]
+rogue_native=envelope(q,"native",127,b"fake","rogue2")
+assert submit(q,rogue,rogue_native)==["defer","-"]
+# An agent cannot substitute the trusted pins via the broker interface.
+try:
+    submit(q,rogue,rogue_native,(keys["rogue"][1],keys["rogue2"][1]))
+except TypeError:
+    pass
+else:
+    raise AssertionError("coordinator accepted caller-supplied pins")
+# The lower-level verifier is deliberately host-configurable; if a trusted host
+# selects rogue pins it verifies. This shows why host-owned pin selection matters.
+assert direct(q,rogue,rogue_native,(keys["rogue"][1],keys["rogue2"][1]))[0]=="verified"
 msg,sig=g
 old=msg.read_bytes();msg.write_bytes(old.replace(b"\n127\n",b"\n126\n"))
 assert submit(q,g,n)==["defer","-"];msg.write_bytes(old)
@@ -201,7 +213,7 @@ if shutil.which("bwrap"):
 result={"actual_counts":counts,"builds":builds,"fixture_source_sha256":h(source.read_bytes()),
         "gdb_version":run(["gdb","--version"]).decode().splitlines()[0],
         "gdb_sha256":h(pathlib.Path(shutil.which("gdb")).read_bytes()),"openssl_version":run(["openssl","version"]).decode().strip(),
-        "controls":{"wrong_key":"defer","swapped_roles":"defer","duplicate_key":"defer","mutated_signed_message":"defer","validly_signed_trailing_data":"defer","truncated_signature":"defer","one_signed_liar":"defer","two_signed_liars":"verified (negative)","expired":"defer","concurrent_replays":7,"different_challenge":"defer","unconsumed_stale_head":"defer"},
+        "controls":{"wrong_key":"defer","two_rogue_keys_coordinator":"defer","caller_pin_override":"rejected by interface","trusted_host_selects_rogue_pins":"verified (negative)","swapped_roles":"defer","duplicate_key":"defer","mutated_signed_message":"defer","validly_signed_trailing_data":"defer","truncated_signature":"defer","one_signed_liar":"defer","two_signed_liars":"verified (negative)","expired":"defer","concurrent_replays":7,"different_challenge":"defer","unconsumed_stale_head":"defer"},
         "sandbox":sandbox,
         "scope":"trusted local challenge coordinator, two logical distinct role keys but same OS account; not independent security principals or remote/process attestation"}
 (root/"results.json").write_text(json.dumps(result,indent=2))
