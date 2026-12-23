@@ -1,5 +1,7 @@
 import json,pathlib,subprocess,tempfile,sys,unittest
 BINARY=pathlib.Path(sys.argv.pop(1)).resolve()
+subprocess.run([sys.executable,"-B",str(pathlib.Path(__file__).with_name("inventory_regression.py")),str(BINARY)],check=True)
+subprocess.run([sys.executable,"-B",str(pathlib.Path(__file__).with_name("coverage_regression.py")),str(BINARY)],check=True)
 PROGRAM="""ptah 1
 observe count i64 dataset read ledger count
 let units = count * 2

@@ -1,3 +1,4 @@
+#include "adi/inventory.hpp"
 #include "adi/ptah.hpp"
 #include "adi/sha256.hpp"
 #include <algorithm>
@@ -70,10 +71,48 @@ Snapshot parse_snapshot(const std::string&s){
 struct Obligation{std::string label;Key key;std::string field;TypedValue expected;std::string op;};
 struct Derivation{Key key;std::string field;Type type;std::string op;std::optional<Value> rhs;};
 struct OutputContract{Type type;std::vector<Obligation> requirements;std::optional<Derivation> derivation;};
-struct Contract{std::map<std::string,OutputContract> outputs;std::string digest;};
+struct Contract{std::map<std::string,OutputContract> outputs;std::string digest;std::optional<Coverage> coverage; std::set<std::string> authorities; Versions dependencies;};
 Contract parse_contract(const std::string& text,const Rows& program){
- Contract c{{},Sha256::hash_hex(text)};auto rows=lex(text,257);
- need(!rows.empty()&&rows[0].t==std::vector<std::string>{"contract","1"},"expected contract 1");rows.erase(rows.begin());
+ Contract c{{},Sha256::hash_hex(text),std::nullopt,{}, {}};auto rows=lex(text,1600);
+ need(!rows.empty(),"missing contract");
+ bool multi=rows.front().t==std::vector<std::string>{"contract","3"};
+ if(multi || rows.front().t==std::vector<std::string>{"contract","2"}){
+    rows.erase(rows.begin());
+    need(!rows.empty() && rows.front().t.size()==2 && rows.front().t[0]=="coverage","expected coverage EPOCH");
+    const auto& token=rows.front().t[1];
+    auto epoch=number<uint64_t>(token);
+    need(epoch && *epoch && std::to_string(*epoch)==token,"invalid coverage epoch");
+    c.coverage=Coverage{*epoch,{}};
+    rows.erase(rows.begin());
+    if(multi){
+        while(!rows.empty() && rows.front().t[0]=="authority"){
+            auto& a=rows.front().t;
+            need(a.size()==2 && name(a[1]) && c.authorities.insert(a[1]).second,"invalid authority");
+            rows.erase(rows.begin());
+        }
+        need(c.authorities.size()>=2 && c.authorities.size()<=32,"expected 2..32 authorities");
+        while(!rows.empty() && rows.front().t[0]=="dependency"){
+            auto& d=rows.front().t;
+            need(d.size()==3 && name(d[1]),"invalid dependency");
+            auto v=number<uint64_t>(d[2]);
+            need(v && *v && std::to_string(*v)==d[2] && c.dependencies.emplace(d[1],*v).second,"invalid version");
+            rows.erase(rows.begin());
+        }
+        need(!c.dependencies.empty() && c.dependencies.size()<=256,"dependency inventory required");
+    }
+    while(!rows.empty() && rows.front().t[0]=="member"){
+        const auto& m=rows.front().t;
+        need(m.size()==3 && name(m[1]) && m[2].size()==64 &&
+             m[2].find_first_not_of("0123456789abcdef")==std::string::npos,"invalid member");
+        need(c.coverage->members.emplace(m[1],m[2]).second,"duplicate member");
+        rows.erase(rows.begin());
+    }
+    need(!c.coverage->members.empty() && c.coverage->members.size()<=1024,"invalid inventory size");
+ }else{
+    need(rows[0].t==std::vector<std::string>{"contract","1"},"expected contract 1, 2 or 3");
+    rows.erase(rows.begin());
+ }
+ need(rows.size()<=256,"too many contract clauses");
  for(auto&in:rows){auto&t=in.t;
  if(t[0]=="output"){need(t.size()==3&&symbol(t[1]),"output NAME TYPE");need(c.outputs.emplace(t[1],OutputContract{type(t[2]),{}, {}}).second,"duplicate contract output");}
  else if(t[0]=="require"){
@@ -125,7 +164,7 @@ std::optional<bool> cmp(const Value&a,const Value&b,const std::string&op){
  return x>=y;
 }
 std::string label(Verdict v){if(v==Verdict::verified)return "verified";if(v==Verdict::refuted)return "refuted";return "deferred";}
-int execute(const Rows&rows,const std::string&program,Snapshot z,const std::optional<Contract>& contract){
+int execute(const Rows&rows,const std::string&program,Snapshot z,const std::optional<Contract>& contract, std::ostream& output=std::cout){
  std::map<std::string,Value> env;std::map<std::string,Value> yields;std::vector<Claim> claims;std::vector<std::string> emits;auto ph=Sha256::hash_hex(program);
  for(auto&in:rows){auto&t=in.t;
  if(t[0]=="observe"){
@@ -173,16 +212,16 @@ int execute(const Rows&rows,const std::string&program,Snapshot z,const std::opti
  auto r=verify(claims,z.heads,z.obs);bool ok=true;bool atomic_pass=true;if(contract)for(const auto&[id,v]:yields){(void)v;if(r.at(id).verdict!=Verdict::verified)atomic_pass=false;}
  for(auto&id:emits){
   auto&f=r.at(id);auto yi=yields.find(id);const bool withheld=contract&&yi!=yields.end()&&!atomic_pass&&f.verdict==Verdict::verified;ok=ok&&!withheld&&f.verdict==Verdict::verified;
-  std::cout<<"{\"claim\":\""<<(yi==yields.end()?id:id.substr(8))<<"\",\"verdict\":\""<<(withheld?"deferred":label(f.verdict))<<"\",\"reason\":\""<<(withheld?"contract_atomic_release":f.reason)<<"\",\"receipt\":\""<<(withheld?"":f.receipt)<<"\",\"program_sha256\":\""<<ph<<"\"";
+  output<<"{\"claim\":\""<<(yi==yields.end()?id:id.substr(8))<<"\",\"verdict\":\""<<(withheld?"deferred":label(f.verdict))<<"\",\"reason\":\""<<(withheld?"contract_atomic_release":f.reason)<<"\",\"receipt\":\""<<(withheld?"":f.receipt)<<"\",\"program_sha256\":\""<<ph<<"\"";
   if(yi!=yields.end()){
-   auto&v=yi->second;std::cout<<",\"type\":\""<<(v.type==Type::I64?"i64":v.type==Type::Bool?"bool":"text")<<"\",\"value\":";
-   if(withheld||f.verdict!=Verdict::verified||!v.v)std::cout<<"null";
-   else if(v.type==Type::I64)std::cout<<std::get<int64_t>(v.v->data);
-   else if(v.type==Type::Bool)std::cout<<(std::get<bool>(v.v->data)?"true":"false");
-   else std::cout<<"\""<<std::get<std::string>(v.v->data)<<"\"";
+   auto&v=yi->second;output<<",\"type\":\""<<(v.type==Type::I64?"i64":v.type==Type::Bool?"bool":"text")<<"\",\"value\":";
+   if(withheld||f.verdict!=Verdict::verified||!v.v)output<<"null";
+   else if(v.type==Type::I64)output<<std::get<int64_t>(v.v->data);
+   else if(v.type==Type::Bool)output<<(std::get<bool>(v.v->data)?"true":"false");
+   else output<<"\""<<std::get<std::string>(v.v->data)<<"\"";
   }
   if(contract&&yi!=yields.end()){
-   std::cout<<",\"contract_sha256\":\""<<contract->digest<<"\",\"snapshot_sha256\":\""<<z.digest<<"\",\"blockers\":[";
+   output<<",\"contract_sha256\":\""<<contract->digest<<"\",\"snapshot_sha256\":\""<<z.digest<<"\",\"blockers\":[";
    std::map<std::string,const Claim*> byid;for(const auto&cl:claims)byid.emplace(cl.id,&cl);
    std::vector<std::string> stack{id};if(withheld)for(const auto&[other,value]:yields){(void)value;if(r.at(other).verdict!=Verdict::verified)stack.push_back(other);}std::set<std::string> visited;bool first=true;
    while(!stack.empty()){
@@ -191,21 +230,113 @@ int execute(const Rows&rows,const std::string&program,Snapshot z,const std::opti
     if(finding.reason=="unverified_dependency"){
      for(auto dep:cl->requires_verified)stack.push_back(dep);
     }else{
-     if(!first)std::cout<<",";
+     if(!first)output<<",";
      first=false;
-     std::cout<<"{\"id\":\""<<cid<<"\",\"verdict\":\""<<label(finding.verdict)<<"\",\"reason\":\""<<finding.reason<<"\",\"subject\":\""<<cl->key.subject<<"\",\"scope\":\""<<cl->key.scope<<"\",\"source\":\""<<cl->key.source<<"\",\"field\":\""<<cl->field<<"\"}";
+     output<<"{\"id\":\""<<cid<<"\",\"verdict\":\""<<label(finding.verdict)<<"\",\"reason\":\""<<finding.reason<<"\",\"subject\":\""<<cl->key.subject<<"\",\"scope\":\""<<cl->key.scope<<"\",\"source\":\""<<cl->key.source<<"\",\"field\":\""<<cl->field<<"\"}";
     }
    }
-   std::cout<<"]";
+   output<<"]";
   }
-  std::cout<<"}\n";
+  output<<"}\n";
  }
  return ok?0:2;
 }
+Inventory load_view(const std::string& dir,const std::string& id){
+    auto rows=lex(read((dir+"/"+id+".inventory").c_str()),1281);
+    need(!rows.empty(),"missing inventory");
+    const auto& h=rows[0].t;
+    if(rows.size()==1 && h==std::vector<std::string>{"unavailable",id}) return Inventory{id,{},{}};
+    need(h.size()==3 && h[0]=="inventory" && h[1]==id,"wrong inventory identity");
+    Inventory v{id,{},{}};
+    for(size_t i=0;i<rows.size();++i){
+        const auto& t=rows[i].t;
+        need(t.size()==3 && name(t[1]),"invalid inventory row");
+        if(t[0]=="member"){
+            need(v.records.members.emplace(t[1],t[2]).second,"duplicate member");
+        }else{
+            auto n=number<uint64_t>(t[2]);
+            need(n && *n && std::to_string(*n)==t[2],"invalid inventory revision");
+            if(!i) v.records.epoch=*n;
+            else need(t[0]=="dependency" && v.dependencies.emplace(t[1],*n).second,"invalid dependency");
+        }
+    }
+    return v;
+}
 int main(int argc,char**argv){try{
+ if(argc==2 && std::string(argv[1])=="--capabilities"){
+    std::cout<<R"({"contracts":[1,2,3],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
+    return 0;
+ }
  need(argc>=3,"usage: ptah --check FILE | --run FILE SNAPSHOT");std::string cmd=argv[1];auto source=read(argv[2]);auto rows=compile(source);
  if(cmd=="--check"&&argc==3){std::cout<<"compiled "<<rows.size()<<" instructions\n";return 0;}
- need(cmd=="--run"&&(argc==4||argc==6),"usage: ptah --check FILE | --run FILE SNAPSHOT [--contract HOST_CONTRACT]");
- std::optional<Contract> contract;if(argc==6){need(std::string(argv[4])=="--contract","expected --contract");contract=parse_contract(read(argv[5]),rows);}
- return execute(rows,source,parse_snapshot(read(argv[3])),contract);
+ need(cmd=="--run"&&(argc==4||argc==6||argc==8||argc==10),"usage: ptah --check FILE | --run FILE SNAPSHOT [--contract HOST_CONTRACT [--epoch CURRENT]]");
+ std::optional<Contract> contract;if(argc>=6){need(std::string(argv[4])=="--contract","expected --contract");contract=parse_contract(read(argv[5]),rows);}
+ auto snapshot=read(argv[3]);
+ if(contract && contract->coverage){
+    bool multi=!contract->authorities.empty();
+    unsigned workers=1,cap=0;
+    uint64_t epoch=0;
+    if(multi){
+        need(argc==10 && std::string(argv[6])=="--inventories" && std::string(argv[8])=="--workers","contract 3 needs --inventories DIR --workers N");
+        std::string mode=argv[9];
+        if(mode=="auto") cap=parallel::max_workers;
+        else if(mode.starts_with("auto:")){
+            cap=number<unsigned>(mode.substr(5)).value_or(0);
+            need(cap && cap<=parallel::max_workers,"invalid worker cap");
+        }else workers=number<unsigned>(mode).value_or(0);
+        need(workers && workers<=parallel::max_workers,"invalid worker count");
+    }else{
+        need(argc==8 && std::string(argv[6])=="--epoch","strict contract requires host epoch");
+        epoch=number<uint64_t>(argv[7]).value_or(0);
+        need(std::to_string(epoch)==argv[7],"invalid host epoch");
+    }
+    Records records;
+    std::string payload;
+    for(const auto& row:lex(snapshot,1024)){
+        const auto& t=row.t;
+        need(t.size()>=3 && t[0]=="record" && name(t[1]),"expected record ID head|obs ...");
+        std::string canonical;
+        for(size_t i=2;i<t.size();++i){
+            if(i>2) canonical+=' ';
+            canonical+=t[i];
+        }
+        records.emplace_back(t[1],canonical);
+        payload+=canonical+"\n";
+    }
+    if(multi){
+        if(cap) workers=inventory_workers(records,cap);
+        const InventoryPolicy policy{contract->authorities,*contract->coverage,contract->dependencies};
+        auto reload=[&]{
+            std::vector<Inventory> views;
+            for(const auto& id:policy.authorities) views.push_back(load_view(argv[7],id));
+            return views;
+        };
+        std::ostringstream buffer;
+        int status=2;
+        auto gate=checked_evaluation(policy,records,workers,reload,[&](const std::string& receipt){
+            auto z=parse_snapshot(payload);
+            z.digest=Sha256::hash_hex("ptah-16/covered/"+receipt+z.digest);
+            status=execute(rows,source,std::move(z),contract,buffer);
+            return Finding{Verdict::verified,"checked_buffer",receipt};
+        });
+        if(gate.verdict!=Verdict::verified){
+            std::cout<<"{\"verdict\":\"deferred\",\"reason\":\""<<gate.reason
+                     <<"\",\"receipt\":\"\",\"value\":null}\n";
+            return 2;
+        }
+        std::cout<<buffer.str();
+        return status;
+    }
+    const auto coverage=check_coverage(*contract->coverage,epoch,hash_records(records,1));
+    if(coverage.verdict!=Verdict::verified){
+        std::cout<<"{\"verdict\":\"deferred\",\"reason\":\""<<coverage.reason
+                 <<"\",\"receipt\":\"\",\"value\":null}\n";
+        return 2;
+    }
+    auto z=parse_snapshot(payload);
+    z.digest=Sha256::hash_hex("ptah-15/covered/"+coverage.receipt+z.digest);
+    return execute(rows,source,std::move(z),contract);
+ }
+ need(argc<=6,"strict options require contract 2 or 3");
+ return execute(rows,source,parse_snapshot(snapshot),contract);
  }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}}

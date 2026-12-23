@@ -31,3 +31,11 @@ Ptah is a standalone language/toolchain project. It uses a portable C++ core and
 The initial language is bounded, read-only and interpreted after parsing and type-checking. General compiler safety, source authentication, effects, heterogeneous graphs, persistent pools and CUDA execution are research directions, not shipped language capabilities. Prior isolated CPU/CUDA evidence is linked through research reports; no general performance guarantee. Use case-specific capacity and worker budgets.
 
 Builds, installed package consumers, branch checks and packaging are checked by GitHub Actions. Only reviewed tagged assets may be promoted; the initial project version is an experimental baseline, not a stable release. Existing license and restrictions are preserved verbatim in [LICENSE](LICENSE).
+
+### Contract 3 and the agent SDK
+
+Run `ptah --capabilities` and see [inventory checks, dependency revalidation and worker selection](docs/inventories.md). A host must pin the authority set independently. Older contract versions retain their existing behavior.
+
+### Repeated verification
+
+[Incremental SDK verification](docs/incremental.md) rechecks changed keys and downstream claims in a fixed graph. The reference verify function remains available.

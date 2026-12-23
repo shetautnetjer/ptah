@@ -1,9 +1,13 @@
+#include "adi/inventory.hpp"
 #include "adi/ptah.hpp"
 #include "adi/parallel.hpp"
 #include <vector>
 int main(){
+ if(!adi::ptah::VerificationPlan({}).refresh({}, {}, 2).report.empty()) return 4;
+ if(adi::ptah::hash_records({{"id","test"}},2).size()!=1) return 3;
  const std::vector<int> a={1,2,3};
  const auto result=adi::parallel::ordered_map<int>(a,[](int v){return v*2;},2);
+ if(adi::ptah::check_coverage({},1,{}).verdict!=adi::ptah::Verdict::deferred) return 2;
  const auto report=adi::ptah::verify({}, {}, {});
  return result==std::vector<int>{2,4,6}&&report.empty()?0:1;
 }
