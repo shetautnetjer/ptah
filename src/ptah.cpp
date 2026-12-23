@@ -98,6 +98,30 @@ Finding inspect(const Claim& claim, const Head& head, const Report& prior,
 
 }  // namespace
 
+Finding check_coverage(const Coverage& authority, std::uint64_t current,
+                       const Records& records) {
+    if (!current || !authority.epoch || authority.members.empty())
+        return defer("unknown_coverage");
+    if (authority.epoch != current) return defer("stale_inventory");
+    std::set<std::string> seen;
+    for (const auto& [id, digest] : records) {
+        if (id.empty() || !seen.insert(id).second) return defer("duplicate_record");
+        auto it = authority.members.find(id);
+        if (it == authority.members.end()) return defer("unexpected_record");
+        if (digest.size() != 64 || digest.find_first_not_of("0123456789abcdef") != std::string::npos ||
+            digest != it->second) return defer("record_mismatch");
+    }
+    if (seen.size() != authority.members.size()) return defer("incomplete_inventory");
+    Witness receipt;
+    receipt.add("ptah-15/coverage/v1");
+    receipt.add(std::to_string(current));
+    for (const auto& [id, digest] : authority.members) {
+        receipt.add(id);
+        receipt.add(digest);
+    }
+    return {Verdict::verified, "complete_inventory", receipt.hash.hex_digest()};
+}
+
 Report verify(const std::vector<Claim>& claims, const Heads& heads,
               const std::vector<Observation>& observations) {
     Report result;

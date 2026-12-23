@@ -39,6 +39,15 @@ struct Finding {
 };
 
 using Heads = std::map<Key, Head>;
+// The host owns the inventory and independently supplies the current epoch.
+struct Coverage {
+    std::uint64_t epoch{};
+    std::map<std::string, std::string> members;
+};
+using Records = std::vector<std::pair<std::string, std::string>>;
+[[nodiscard]] Finding check_coverage(const Coverage&, std::uint64_t current_epoch,
+                                     const Records& presented);
+
 using Report = std::map<std::string, Finding>;
 
 // Claims must be in dependency order. Reject malformed graphs with invalid_argument.

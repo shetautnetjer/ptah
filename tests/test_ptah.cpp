@@ -130,6 +130,19 @@ void test_dependencies() {
 }  // namespace
 
 int main() {
+    using namespace adi::ptah;
+    const std::string h(64,'a'),j(64,'b');
+    Coverage inventory{7,{{"alice",h},{"bob",j}}};
+    Records records{{"bob",j},{"alice",h}};
+    auto pass=check_coverage(inventory,7,records);
+    check(pass.verdict==Verdict::verified, "exact set");
+    check(check_coverage(inventory,7,{{"alice",h}}).reason=="incomplete_inventory","omission");
+    check(check_coverage(inventory,7,{{"alice",h},{"alice",h}}).reason=="duplicate_record","duplicate");
+    check(check_coverage(inventory,7,{{"alice",j}}).reason=="record_mismatch","mutation");
+    check(check_coverage(inventory,7,{{"alice",h},{"bob",j}}).receipt==pass.receipt,"canonical");
+    check(check_coverage(inventory,8,records).receipt.empty(),"stale");
+    inventory.epoch=8;
+    check(check_coverage(inventory,8,records).receipt!=pass.receipt,"epoch invalidation");
     test_evidence();
     test_dependencies();
     std::cout << "PTAH-01 passed " << checks << " checks\n";

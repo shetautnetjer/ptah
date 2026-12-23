@@ -1,0 +1,13 @@
+contract 2
+coverage 7
+member A ac4ab95e2f622ac43fcb7403a52631aab4a3f588d5ef0228adbe326de98dfd67
+member B ac4ab95e2f622ac43fcb7403a52631aab4a3f588d5ef0228adbe326de98dfd67
+member C ac4ab95e2f622ac43fcb7403a52631aab4a3f588d5ef0228adbe326de98dfd67
+member D ac4ab95e2f622ac43fcb7403a52631aab4a3f588d5ef0228adbe326de98dfd67
+member H 6e39b3b69848e098da98c2ea013c5c538ec55b83ffd35c9bc1fb1ff34d84f4e8
+member M c8ce44b5adbc89cf22049f34f0d14e29b99b17da6ecda9e36241cd05efdca536
+member P 263b13a09d2d2bf7a897ca33421300624ebec164032c85a94dad2f0847014c19
+output allocation i64
+require allocation consent bool memory read policy consent true
+require allocation nonnegative i64 dataset read ledger count >= 0
+derive allocation i64 dataset read ledger count * 2

@@ -70,10 +70,31 @@ Snapshot parse_snapshot(const std::string&s){
 struct Obligation{std::string label;Key key;std::string field;TypedValue expected;std::string op;};
 struct Derivation{Key key;std::string field;Type type;std::string op;std::optional<Value> rhs;};
 struct OutputContract{Type type;std::vector<Obligation> requirements;std::optional<Derivation> derivation;};
-struct Contract{std::map<std::string,OutputContract> outputs;std::string digest;};
+struct Contract{std::map<std::string,OutputContract> outputs;std::string digest;std::optional<Coverage> coverage;};
 Contract parse_contract(const std::string& text,const Rows& program){
- Contract c{{},Sha256::hash_hex(text)};auto rows=lex(text,257);
- need(!rows.empty()&&rows[0].t==std::vector<std::string>{"contract","1"},"expected contract 1");rows.erase(rows.begin());
+ Contract c{{},Sha256::hash_hex(text),std::nullopt};auto rows=lex(text,1282);
+ need(!rows.empty(),"missing contract");
+ if(rows.front().t==std::vector<std::string>{"contract","2"}){
+    rows.erase(rows.begin());
+    need(!rows.empty() && rows.front().t.size()==2 && rows.front().t[0]=="coverage","expected coverage EPOCH");
+    const auto& token=rows.front().t[1];
+    auto epoch=number<uint64_t>(token);
+    need(epoch && *epoch && std::to_string(*epoch)==token,"invalid coverage epoch");
+    c.coverage=Coverage{*epoch,{}};
+    rows.erase(rows.begin());
+    while(!rows.empty() && rows.front().t[0]=="member"){
+        const auto& m=rows.front().t;
+        need(m.size()==3 && name(m[1]) && m[2].size()==64 &&
+             m[2].find_first_not_of("0123456789abcdef")==std::string::npos,"invalid member");
+        need(c.coverage->members.emplace(m[1],m[2]).second,"duplicate member");
+        rows.erase(rows.begin());
+    }
+    need(!c.coverage->members.empty() && c.coverage->members.size()<=1024,"invalid inventory size");
+ }else{
+    need(rows[0].t==std::vector<std::string>{"contract","1"},"expected contract 1 or 2");
+    rows.erase(rows.begin());
+ }
+ need(rows.size()<=256,"too many contract clauses");
  for(auto&in:rows){auto&t=in.t;
  if(t[0]=="output"){need(t.size()==3&&symbol(t[1]),"output NAME TYPE");need(c.outputs.emplace(t[1],OutputContract{type(t[2]),{}, {}}).second,"duplicate contract output");}
  else if(t[0]=="require"){
@@ -205,7 +226,36 @@ int execute(const Rows&rows,const std::string&program,Snapshot z,const std::opti
 int main(int argc,char**argv){try{
  need(argc>=3,"usage: ptah --check FILE | --run FILE SNAPSHOT");std::string cmd=argv[1];auto source=read(argv[2]);auto rows=compile(source);
  if(cmd=="--check"&&argc==3){std::cout<<"compiled "<<rows.size()<<" instructions\n";return 0;}
- need(cmd=="--run"&&(argc==4||argc==6),"usage: ptah --check FILE | --run FILE SNAPSHOT [--contract HOST_CONTRACT]");
- std::optional<Contract> contract;if(argc==6){need(std::string(argv[4])=="--contract","expected --contract");contract=parse_contract(read(argv[5]),rows);}
- return execute(rows,source,parse_snapshot(read(argv[3])),contract);
+ need(cmd=="--run"&&(argc==4||argc==6||argc==8),"usage: ptah --check FILE | --run FILE SNAPSHOT [--contract HOST_CONTRACT [--epoch CURRENT]]");
+ std::optional<Contract> contract;if(argc>=6){need(std::string(argv[4])=="--contract","expected --contract");contract=parse_contract(read(argv[5]),rows);}
+ auto snapshot=read(argv[3]);
+ if(contract && contract->coverage){
+    need(argc==8 && std::string(argv[6])=="--epoch","strict contract requires host epoch");
+    const auto epoch=number<uint64_t>(argv[7]);
+    need(epoch && std::to_string(*epoch)==argv[7],"invalid host epoch");
+    Records records;
+    std::string payload;
+    for(const auto& row:lex(snapshot,1024)){
+        const auto& t=row.t;
+        need(t.size()>=3 && t[0]=="record" && name(t[1]),"expected record ID head|obs ...");
+        std::string canonical;
+        for(size_t i=2;i<t.size();++i){
+            if(i>2) canonical+=' ';
+            canonical+=t[i];
+        }
+        records.emplace_back(t[1],Sha256::hash_hex(canonical));
+        payload+=canonical+"\n";
+    }
+    const auto coverage=check_coverage(*contract->coverage,*epoch,records);
+    if(coverage.verdict!=Verdict::verified){
+        std::cout<<"{\"verdict\":\"deferred\",\"reason\":\""<<coverage.reason
+                 <<"\",\"receipt\":\"\",\"value\":null}\n";
+        return 2;
+    }
+    auto z=parse_snapshot(payload);
+    z.digest=Sha256::hash_hex("ptah-15/covered/"+coverage.receipt+z.digest);
+    return execute(rows,source,std::move(z),contract);
+ }
+ need(argc!=8,"epoch requires contract 2");
+ return execute(rows,source,parse_snapshot(snapshot),contract);
  }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}}
