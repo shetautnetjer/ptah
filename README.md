@@ -20,6 +20,7 @@ The independently supplied current fixture yields integer 18; replacing it with 
 - [Native typed evidence and legacy verifier](docs/ptah.md)
 - [Bounded parallel library](docs/parallel.md) (`Ptah::parallel`, optional OpenMP)
 - [Source provenance](PROVENANCE.md)
+- [Experimental toolchain tiers and owned binary verification](docs/toolchain-roadmap.md)
 - [Research reports](https://github.com/shetautnetjer/cognitive-harness-research)
 - [Research website](https://shetautnetjer.org)
 
