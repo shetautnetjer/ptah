@@ -1,5 +1,5 @@
 # Decisions
 
-2026-12-23 UTC · Khamani approved public dedicated Ptah repository with project foundation, protected main/edge, tests and release CI. Preserve cognitive-sdk and LANG-01 histories; initial source copied from exact public SDK revisions. Do not duplicate unrelated private ADI source or change existing license. Ptah owns future standalone proposals; SDK integration will be a separate compatibility-reviewed change.
+2026-12-23 UTC · Khamani approved public dedicated Ptah repository with project foundation, protected main and an edge integration branch, tests and release CI. Preserve cognitive-sdk and LANG-01 histories; initial source copied from exact public SDK revisions. Do not duplicate unrelated private ADI source or change existing license. Ptah owns future standalone proposals; SDK integration will be a separate compatibility-reviewed change.
 
 Use strict PR-only main with real required native/record/packaging checks and no bypass or force pushes. Edge is integration, not production. Release CI builds and checks tagged artifacts; first publish/tag requires explicit release acceptance; no automatic production deployment. A test pass is evidence within its fixture scope, not a proof of all programs.
