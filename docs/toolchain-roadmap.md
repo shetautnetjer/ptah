@@ -1,6 +1,6 @@
 # Toolchain tiers and evidence-first reverse engineering
 
-PTAH-12. C++20 is the portable ABI/source minimum, not the ceiling. C++23 is the next CPU host tier; C++26 is experimental, and the GPU tier remains C++20 with the installed CUDA 13.1 compiler. Newer NVIDIA CUDA releases document C++23 support, but no driver/toolkit upgrade or host ABI change is required to begin. Sources: [ISO C++23](https://www.iso.org/standard/83626.html), [C++26 draft](https://www.iso.org/standard/91179.html), [CUDA 13.1 dialect](https://docs.nvidia.com/cuda/archive/13.1.0/cuda-programming-guide/02-basics/nvcc.html), [CUDA 13.3 dialect](https://docs.nvidia.com/cuda/archive/13.3.0/cuda-programming-guide/05-appendices/cpp-language-support.html).
+PTAH-12. C++20 is the portable source-level API minimum, not the ceiling. C++23 is the next CPU host tier; C++26 is experimental, and the GPU tier remains C++20 with the installed CUDA 13.1 compiler. Newer NVIDIA CUDA releases document C++23 support, but no driver/toolkit upgrade or host ABI change is required to begin. Sources: [ISO C++23](https://www.iso.org/standard/83626.html), [C++26 draft](https://www.iso.org/standard/91179.html), [CUDA 13.1 dialect](https://docs.nvidia.com/cuda/archive/13.1.0/cuda-programming-guide/02-basics/nvcc.html), [CUDA 13.3 dialect](https://docs.nvidia.com/cuda/archive/13.3.0/cuda-programming-guide/05-appendices/cpp-language-support.html).
 
 | Tier | Scope | Gate |
 |---|---|---|
@@ -9,7 +9,7 @@ PTAH-12. C++20 is the portable ABI/source minimum, not the ceiling. C++23 is the
 | C++26 lab | Reflection-derived typed field/operation schema, SIMD, contracts research | Compiler feature and independent schema/semantic check; no mandatory build flag |
 | CUDA | C ABI/pod buffers and checked numeric kernels | Exact CPU reference parity, current capability, transfer-inclusive latency; keep 13.1 device C++20 until separate upgrade |
 
-No new dialect implies speed, memory safety or authority. `std::mdspan` is a view, not a guaranteed bounds checker; explicit checked access in the experiment. `std::expected` can encode refusal, not show a claim true. Reflection is compile-time structure metadata, not evidence of runtime values. Do not use vendor type spellings as canonical IDs. A C++26 contract alone is not a formal proof.
+No dialect guarantees ABI compatibility across compilers or standard libraries; the installed C++20 consumer check is same-toolchain interoperability. No new dialect implies speed, memory safety or authority. `std::mdspan` is a view, not a guaranteed bounds checker; explicit checked access in the experiment. `std::expected` can encode refusal, not show a claim true. Reflection is compile-time structure metadata, not evidence of runtime values. Do not use vendor type spellings as canonical IDs. A C++26 contract alone is not a formal proof.
 
 ```sh
 cmake -S . -B build23 -DPTAH_HOST_STANDARD=23
@@ -28,7 +28,7 @@ Local GCC16.2 Release 7/7 with OpenMP/feature experiment; Clang23 ASan/UBSan 6/6
 - **Artifact discovery:** authorized binary and revision, compiler/ABI, segment and symbol metadata, SHA-256 over exact bytes. Use established disassemblers/decompilers (e.g. objdump, Ghidra/Zword where supported), not a bespoke disassembler before measuring the gap.
 - **Candidate reconstruction:** a coding agent proposes typed function signatures/control flow and semantic model from the observed disassembly. Store uncertainty and alternatives, not unearned facts.
 - **Independent verification:** run authorized original and reconstructed function against boundary/held-out inputs, compare outputs, preserve minimized counterexamples. Use Rattle total proofs, Lean, Z3 or other suitable checkers for specific obligations, not all executable behavior by assumption.
-- **Ptah receipts:** bind binary digest, disassembly digest, candidate version, input, observed output, ABI and source revision to a typed claim. Re-evaluate on revision change and defer on missing/conflicting/stale evidence. Hashes identify artifacts, not correctness. An independently authenticated runner, trusted head and coverage remain caller obligations.
+- **Ptah receipts:** bind binary digest, disassembly digest, candidate version, input, observed output, ABI/build context and source digest to a typed claim. Re-evaluate on revision change and defer on missing/conflicting/stale evidence. Hashes identify artifacts, not correctness. An independently authenticated runner, trusted head and coverage remain caller obligations.
 - **Agent tooling:** Orca can coordinate work, and existing IDE/CLI debuggers can inspect process state. Ptah should be the common evidence/verification interface: explicitly distinguish debugger observation vs decompiler hypothesis vs verified bounded equality. Do not replace debuggers or assume permission to inspect third-party code. Start with owned synthetic binaries only.
 
 ### Runnable controlled reverse engineering experiment

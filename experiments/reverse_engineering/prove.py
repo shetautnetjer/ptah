@@ -1,5 +1,6 @@
 import z3 as z
 import ctypes as C, json, pathlib, argparse
+if not __debug__: raise SystemExit("assertions must remain enabled")
 parser=argparse.ArgumentParser(description="Manually transcribed bounded instruction models; not a machine-code verifier.")
 parser.add_argument("--work",required=True,type=pathlib.Path)
 work=parser.parse_args().work.resolve()

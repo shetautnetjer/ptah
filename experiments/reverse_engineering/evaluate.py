@@ -1,4 +1,5 @@
 import ctypes as C, itertools, random, subprocess, json, pathlib, collections, argparse, hashlib
+if not __debug__: raise SystemExit("assertions must remain enabled")
 parser=argparse.ArgumentParser(description="Controlled tests of our four owned synthetic functions.")
 parser.add_argument("--work",required=True,type=pathlib.Path)
 parser.add_argument("--ptah-verify",required=True,type=pathlib.Path)
@@ -15,7 +16,16 @@ for cc,compiler in (("gcc","g++"),("clang","clang++")):
     with (work/f"{cc}.disasm.txt").open("w") as f:
         subprocess.run(["objdump","-d","-M","intel",str(so)],stdout=f,check=True)
 def digest(path):return hashlib.sha256(path.read_bytes()).hexdigest()
-manifest={cc:{"binary_sha256":digest(owner/f"{cc}.so"),"disassembly_sha256":digest(work/f"{cc}.disasm.txt")} for cc in ("gcc","clang")}
+def context_hash(context):
+    return hashlib.sha256(json.dumps(context,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+manifest={}
+for cc,compiler in (("gcc","g++"),("clang","clang++")):
+    context={"abi":"sysv-x86_64-linux-u32-u32", "source_sha256":digest(source),
+             "compiler":subprocess.check_output([compiler,"--version"],text=True).splitlines()[0],
+             "flags":["-std=c++20","-O3","-fPIC","-shared"],"strip":"--strip-unneeded"}
+    manifest[cc]={"binary_sha256":digest(owner/f"{cc}.so"),
+                  "disassembly_sha256":digest(work/f"{cc}.disasm.txt"),
+                  "context":context,"context_sha256":context_hash(context)}
 manifest["candidate_sha256"]=digest(pathlib.Path(__file__))
 (work/"binary-manifest.json").write_text(json.dumps(manifest,indent=2))
 # Independently supplied blinded reviewer candidate, no adjustment after holdout construction.

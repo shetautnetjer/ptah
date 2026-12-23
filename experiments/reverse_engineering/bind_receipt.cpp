@@ -13,17 +13,17 @@ bool digest_text(std::string_view s){
     return true;
 }
 int main(int argc,char** argv){
-    if(argc!=10)return 2; // binary, disassembly, candidate, function, arg0,arg1,expected,observed,revision
-    for(int i=1;i<=3;i++)if(!digest_text(argv[i]))return 2;
-    const std::string_view fn=argv[4];
+    if(argc!=11)return 2; // binary, disassembly, candidate, build context, function, arg0,arg1,expected,observed,revision
+    for(int i=1;i<=4;i++)if(!digest_text(argv[i]))return 2;
+    const std::string_view fn=argv[5];
     if(fn!="f0"&&fn!="f1"&&fn!="f2"&&fn!="f3")return 2;
     std::uint32_t n[5]{};
-    for(int i=5;i<=9;i++){std::string_view t=argv[i];auto [end,err]=std::from_chars(t.data(),t.data()+t.size(),n[i-5]);if(err!=std::errc{}||end!=t.data()+t.size()||std::to_string(n[i-5])!=t)return 2;}
+    for(int i=6;i<=10;i++){std::string_view t=argv[i];auto [end,err]=std::from_chars(t.data(),t.data()+t.size(),n[i-6]);if(err!=std::errc{}||end!=t.data()+t.size()||std::to_string(n[i-6])!=t)return 2;}
     // Domain-separated, length-prefixed artifact and input identity.
     Sha256 h;
     auto add=[&](std::string_view s){h.update(std::to_string(s.size())+"#");h.update(s);};
     add("ptah-reverse-fixture/v1");
-    for(int i=1;i<=6;i++)add(argv[i]);
+    for(int i=1;i<=7;i++)add(argv[i]);
     auto subject=h.hex_digest();
     Key key{subject,"read","owned-fixture-runner"};
     Claim c{"semantic-output", key, "output",TypedValue{std::int64_t(n[2]),"u32",0},{}};
