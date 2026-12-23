@@ -6,7 +6,7 @@ from pathlib import Path
 
 build = Path(sys.argv[1]).resolve()
 required = {"ptah_typed_evidence", "ptah_parallel_ordered_batch",
-            "ptah_cli_wire_regression", "ptah_frontend_regression", "ptah_contract_regression"}
+            "ptah_thread_boundary", "ptah_cli_wire_regression", "ptah_frontend_regression", "ptah_contract_regression"}
 if "--openmp" in sys.argv[2:]:
     required.add("ptah_parallel_openmp_batch")
 result = subprocess.run(["ctest", "--test-dir", str(build), "--show-only=json-v1"],

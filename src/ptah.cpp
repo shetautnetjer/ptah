@@ -1,4 +1,4 @@
-#include "adi/parallel.hpp"
+#include "adi/thread_batch.hpp"
 #include "adi/ptah.hpp"
 #include "adi/sha256.hpp"
 
@@ -225,7 +225,7 @@ Update VerificationPlan::refresh(const Heads& heads,const std::vector<Observatio
             } else next.report.emplace(c.id,previous_.at(c.id));
         }
         if(dirty.empty()) continue;
-        auto values=parallel::ordered_map<std::size_t>(dirty,[&](std::size_t i){
+        auto values=parallel::ordered_thread_map<std::size_t>(dirty,[&](std::size_t i){
             const auto& c=claims_[i];
             auto h=heads.find(c.key);
             return h==heads.end()?defer("unknown_head")

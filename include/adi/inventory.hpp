@@ -1,6 +1,6 @@
 #pragma once
 #include "adi/ptah.hpp"
-#include "adi/parallel.hpp"
+#include "adi/thread_batch.hpp"
 #include "adi/sha256.hpp"
 
 namespace adi::ptah {
@@ -32,7 +32,7 @@ inline unsigned inventory_workers(const Records& raw, unsigned cap=parallel::max
 
 // Hash the submitted bytes, never a caller's assertion about their digest.
 inline Records hash_records(const Records& raw, unsigned workers) {
-    return parallel::ordered_map<Records::value_type>(raw, [](const auto& item) {
+    return parallel::ordered_thread_map<Records::value_type>(raw, [](const auto& item) {
         return std::make_pair(item.first, Sha256::hash_hex(item.second));
     }, workers);
 }
@@ -54,7 +54,7 @@ inline Finding assess(const InventoryPolicy& policy, const std::vector<Inventory
     }
     const auto anchor=check_coverage(policy.anchor,policy.anchor.epoch,digests);
     if (anchor.verdict!=Verdict::verified) return anchor;
-    auto findings=parallel::ordered_map<Inventory>(views,[&](const Inventory& v){
+    auto findings=parallel::ordered_thread_map<Inventory>(views,[&](const Inventory& v){
         return check_coverage(v.records,policy.anchor.epoch,digests);
     },workers);
     for (const auto& f:findings)
