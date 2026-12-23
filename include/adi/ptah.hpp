@@ -55,6 +55,26 @@ using Report = std::map<std::string, Finding>;
 [[nodiscard]] Report verify(const std::vector<Claim>& claims, const Heads& heads,
                             const std::vector<Observation>& observations);
 
+// A fixed, validated graph. Each call takes a complete immutable snapshot.
+// One owner per plan. Independent ready claims can use bounded worker threads.
+struct Update {
+    Report report;
+    std::set<std::string> evaluated;
+    std::set<std::string> invalidated;
+};
+
+class VerificationPlan {
+public:
+    explicit VerificationPlan(std::vector<Claim> claims);
+    [[nodiscard]] Update refresh(const Heads&, const std::vector<Observation>&,
+                                 unsigned workers=1);
+private:
+    std::vector<Claim> claims_;
+    std::vector<std::vector<std::size_t>> levels_;
+    std::map<Key,std::string> fingerprints_;
+    Report previous_;
+};
+
 // Recheck every time. Never reuse an old outcome if evidence or dependencies changed.
 [[nodiscard]] std::set<std::string> invalidated(const Report& before, const Report& after);
 

@@ -35,3 +35,7 @@ Builds, installed package consumers, branch checks and packaging are checked by 
 ### Contract 3 and the agent SDK
 
 Run `ptah --capabilities` and see [inventory checks, dependency revalidation and worker selection](docs/inventories.md). A host must pin the authority set independently. Older contract versions retain their existing behavior.
+
+### Repeated verification
+
+[Incremental SDK verification](docs/incremental.md) rechecks changed keys and downstream claims in a fixed graph. The reference verify function remains available.

@@ -3,6 +3,7 @@
 #include "adi/parallel.hpp"
 #include <vector>
 int main(){
+ if(!adi::ptah::VerificationPlan({}).refresh({}, {}, 2).report.empty()) return 4;
  if(adi::ptah::hash_records({{"id","test"}},2).size()!=1) return 3;
  const std::vector<int> a={1,2,3};
  const auto result=adi::parallel::ordered_map<int>(a,[](int v){return v*2;},2);

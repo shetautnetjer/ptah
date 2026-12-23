@@ -1,3 +1,4 @@
+#include "adi/parallel.hpp"
 #include "adi/ptah.hpp"
 #include "adi/sha256.hpp"
 
@@ -149,6 +150,95 @@ std::set<std::string> invalidated(const Report& before, const Report& after) {
             stale.insert(id);
     }
     return stale;
+}
+
+VerificationPlan::VerificationPlan(std::vector<Claim> claims):claims_(std::move(claims)) {
+    // Reuse the reference graph validator. Empty heads cannot release a claim.
+    (void)verify(claims_, {}, {});
+    std::map<std::string,std::size_t> depth;
+    for (std::size_t i=0; i<claims_.size(); ++i) {
+        const Claim& c=claims_[i];
+        std::size_t level=0;
+        for(const auto& dep:c.requires_verified) level=std::max(level,depth.at(dep)+1);
+        depth.emplace(c.id,level);
+        if(levels_.size()<=level) levels_.resize(level+1);
+        levels_[level].push_back(i);
+    }
+}
+
+namespace {
+// Conservative cache key for every input consumed by inspect. Observation
+// order matters for the first deferral reason. Preserve exact typed bits.
+std::string fingerprint(const Head* head,const std::vector<Observation>& group) {
+    if(!head) return "unknown_head";
+    Witness w;
+    w.add("ptah-17/v1");
+    w.add(std::to_string(head->revision));
+    w.add(std::to_string(head->run.value));
+    w.add(std::to_string(head->attempt.value));
+    w.add(std::to_string(head->epoch.value));
+    for(const auto& o:group) {
+        w.add(std::to_string(o.run_generation.value));
+        w.add(std::to_string(o.attempt_generation.value));
+        w.add(std::to_string(o.epoch.value));
+        w.add(std::to_string(static_cast<int>(o.evidence_kind)));
+        w.add(o.provenance.revision);
+        w.add(o.provenance.content_sha256);
+        w.add(o.settlement_state);
+        w.add(o.uncertainty.abstained?"1":"0");
+        w.add(std::to_string(o.fields.size()));
+        for(const auto& [field,value]:o.fields) { w.add(field); w.add(value); }
+    }
+    return w.hash.hex_digest();
+}
+}
+
+Update VerificationPlan::refresh(const Heads& heads,const std::vector<Observation>& observations,
+                                 unsigned workers) {
+    if(!workers || workers>parallel::max_workers) throw std::invalid_argument("worker bound");
+    std::map<Key,std::vector<Observation>> groups;
+    for(const auto& c:claims_) groups.try_emplace(c.key);
+    for(const auto& o:observations) {
+        auto it=groups.find({o.subject_id,o.permission_scope,o.provenance.source});
+        if(it!=groups.end()) it->second.push_back(o);
+    }
+    const auto& evidence=groups;
+    std::map<Key,std::string> fresh;
+    std::set<Key> changed;
+    for(const auto& [k,group]:evidence) {
+        auto h=heads.find(k);
+        auto digest=fingerprint(h==heads.end()?nullptr:&h->second,group);
+        auto old=fingerprints_.find(k);
+        if(old==fingerprints_.end() || old->second!=digest) changed.insert(k);
+        fresh.emplace(k,std::move(digest));
+    }
+    Update next;
+    for(const auto& level:levels_) {
+        std::vector<std::size_t> dirty;
+        for(auto i:level) {
+            const auto& c=claims_[i];
+            if(changed.contains(c.key) || !previous_.contains(c.id) ||
+               std::any_of(c.requires_verified.begin(),c.requires_verified.end(),
+                           [&](const auto& id){return next.evaluated.contains(id);})) {
+                dirty.push_back(i);
+                next.evaluated.insert(c.id);
+            } else next.report.emplace(c.id,previous_.at(c.id));
+        }
+        if(dirty.empty()) continue;
+        auto values=parallel::ordered_map<std::size_t>(dirty,[&](std::size_t i){
+            const auto& c=claims_[i];
+            auto h=heads.find(c.key);
+            return h==heads.end()?defer("unknown_head")
+                :inspect(c,h->second,next.report,evidence.at(c.key));
+        },workers);
+        for(std::size_t j=0;j<dirty.size();++j)
+            next.report.emplace(claims_[dirty[j]].id,std::move(values[j]));
+    }
+    next.invalidated=invalidated(previous_,next.report);
+    auto committed=next.report;
+    previous_.swap(committed);
+    fingerprints_.swap(fresh);
+    return next;
 }
 
 }  // namespace adi::ptah

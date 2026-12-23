@@ -26,6 +26,73 @@ Observation evidence(const Claim& c, std::uint64_t revision) {
     return o;
 }
 
+void test_incremental() {
+    Claim root{"a",{"root","read","ledger"},"value",TypedValue{std::int64_t{7},"items"},{}};
+    Claim left=root,right=root,join=root,other=root;
+    left.id=left.key.subject="b"; left.requires_verified={"a"};
+    right.id=right.key.subject="c"; right.requires_verified={"a"};
+    join.id=join.key.subject="d"; join.requires_verified={"b","c"};
+    other.id=other.key.subject="e";
+    std::vector<Claim> graph{root,left,right,join,other};
+    Heads heads;
+    std::vector<Observation> obs;
+    for(const auto& c:graph){heads[c.key]=Head{2};obs.push_back(evidence(c,2));}
+    VerificationPlan plan(graph);
+    Report last;
+    auto compare=[&](unsigned workers){
+        const auto reference=verify(graph,heads,obs);
+        const auto u=plan.refresh(heads,obs,workers);
+        check(u.report.size()==reference.size(),"all claims returned");
+        for(const auto& [id,f]:reference){
+            const auto& g=u.report.at(id);
+            check(f.verdict==g.verdict && f.reason==g.reason && f.receipt==g.receipt,"reference parity");
+        }
+        check(u.invalidated==invalidated(last,reference),"invalidation parity");
+        last=reference;
+        return u.evaluated;
+    };
+    check(compare(1).size()==5,"initial graph");
+    check(compare(4).empty(),"unchanged graph");
+    obs[1].fields["value"].data=std::int64_t{8};
+    check(compare(4)==std::set<std::string>{"b","d"},"single branch");
+    obs[1]=evidence(left,2);
+    (void)compare(1);
+    auto conflicting=obs[0]; conflicting.fields["value"].data=std::int64_t{9};
+    obs.push_back(conflicting);
+    check(compare(3).size()==4 && last.at("d").receipt.empty(),"transitive conflict");
+    obs.pop_back();
+    check(compare(4).size()==4,"restored source");
+    heads.erase(root.key);
+    check(compare(4).size()==4,"head erased");
+    heads[root.key]=Head{2};
+    check(compare(1).size()==4,"head restored");
+    for(unsigned i=0;i<100;i++){
+        auto index=(i*7)%graph.size();
+        auto& o=obs[index];
+        switch((i/5)%10){
+        case 0:o.provenance.content_sha256=std::to_string(i);break;
+        case 1:o.settlement_state="pending";break;
+        case 2:o.uncertainty.abstained=true;break;
+        case 3:o=evidence(graph[index],2);break;
+        case 4:o.evidence_kind=EvidenceKind::REMEMBERED;break;
+        case 5:o.run_generation.value++;break;
+        case 6:o.epoch.value++;break;
+        case 7:o.attempt_generation.value++;break;
+        case 8:o.provenance.revision="3";break;
+        default:o=evidence(graph[index],2);
+        }
+        (void)compare(1+i%4);
+    }
+    obs.erase(obs.begin());
+    check(compare(2).size()==4,"source deleted");
+    bool rejected=false;
+    try{(void)plan.refresh(heads,obs,33);}catch(const std::invalid_argument&){rejected=true;}
+    check(rejected && compare(2).empty(),"bad budget preserves prior state");
+    rejected=false;
+    try{VerificationPlan malformed({left,root});}catch(const std::invalid_argument&){rejected=true;}
+    check(rejected,"forward reference rejected");
+}
+
 void test_evidence() {
     Claim c{"count", {"asset", "read", "ledger"}, "quantity", TypedValue{std::int64_t{8}, "items"}, {}};
     const auto a = evidence(c, 2);
@@ -145,6 +212,7 @@ int main() {
     inventory.epoch=8;
     check(check_coverage(inventory,8,records).receipt!=pass.receipt,"epoch invalidation");
     test_evidence();
+    test_incremental();
     InventoryPolicy policy{{"a","b"},inventory,{{"upstream",3}}};
     Records raw{{"alice","yes"},{"bob","yes"}};
     policy.anchor.members.clear();
