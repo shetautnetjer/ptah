@@ -1,3 +1,4 @@
+#include "adi/inventory.hpp"
 #include "adi/ptah.hpp"
 
 #include <iostream>
@@ -144,6 +145,28 @@ int main() {
     inventory.epoch=8;
     check(check_coverage(inventory,8,records).receipt!=pass.receipt,"epoch invalidation");
     test_evidence();
+    InventoryPolicy policy{{"a","b"},inventory,{{"upstream",3}}};
+    Records raw{{"alice","yes"},{"bob","yes"}};
+    policy.anchor.members.clear();
+    for(auto& item:hash_records(raw,1)) policy.anchor.members.emplace(item);
+    std::vector<Inventory> views{{"a",policy.anchor,policy.dependencies},{"b",policy.anchor,policy.dependencies}};
+    check(inventory_workers(raw)==1,"small automatic batch");
+    check(inventory_workers(Records(16,{"x",std::string(262144,'z')}),2)<=2,"bounded automatic batch");
+    int reads=0;
+    auto changed=checked_evaluation(policy,raw,2,[&]{
+        if(++reads==2) for(auto& view:views) ++view.dependencies["upstream"];
+        return views;
+    },[](const std::string& receipt){return Finding{Verdict::verified,"candidate",receipt};});
+    check(changed.reason=="dependency_changed" && changed.receipt.empty(),"mid-evaluation change");
+    for(auto& view:views) view.dependencies=policy.dependencies;
+    auto before=assess(policy,views,hash_records(raw,1));
+    ++policy.dependencies["upstream"];
+    for(auto& view:views) view.dependencies=policy.dependencies;
+    auto after=assess(policy,views,hash_records(raw,2),2);
+    check(before.verdict==Verdict::verified && after.verdict==Verdict::verified &&
+          before.receipt!=after.receipt,"dependency invalidates receipt");
+    views[1].records.members.erase("bob");
+    check(assess(policy,views,hash_records(raw,1)).verdict==Verdict::deferred,"independent omission");
     test_dependencies();
     std::cout << "PTAH-01 passed " << checks << " checks\n";
 }
