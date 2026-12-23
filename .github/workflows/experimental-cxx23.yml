@@ -1,0 +1,33 @@
+name: Experimental host C++23 compatibility
+on:
+  pull_request:
+  push:
+    branches: [edge,'review/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    name: cxx23-host-compat
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build host C++23 without raising the public C++20 minimum
+        run: |
+          cmake -S . -B build23 -DCMAKE_BUILD_TYPE=Release -DPTAH_HOST_STANDARD=23 -DPTAH_REQUIRE_OPENMP=ON
+          cmake --build build23 --parallel 2
+          python3 -I scripts/check_tests.py build23 --openmp
+          ctest --test-dir build23 --output-on-failure --no-tests=error
+      - name: Verify C++20 consumer and owned synthetic reverse fixture
+        run: |
+          cmake --install build23 --prefix "$RUNNER_TEMP/ptah23"
+          python3 -I scripts/check_installed.py "$RUNNER_TEMP/ptah23"
+          cmake -S tests/consumer -B consumer20 -DCMAKE_CXX_STANDARD=20 -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/ptah23"
+          cmake --build consumer20 --parallel 2
+          ./consumer20/consumer
+          python3 -B experiments/reverse_engineering/evaluate.py --work "$RUNNER_TEMP/owned-fixtures" --ptah-verify build23/ptah-verify
+          c++ -std=c++20 -I include experiments/reverse_engineering/bind_receipt.cpp build23/libptah_core.a -o "$RUNNER_TEMP/binder"
+          python3 -B experiments/reverse_engineering/check_bindings.py --work "$RUNNER_TEMP/owned-fixtures" --binder "$RUNNER_TEMP/binder"
