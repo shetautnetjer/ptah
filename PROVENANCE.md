@@ -10,3 +10,7 @@ Initial source is a selective, non-destructive snapshot from the public [Cogniti
 PTAH-18 brings the contract 3 equality clause from the AYA-EVOLVE pilot into
 the standalone CLI. The native checkpoint API and synthetic regression tests
 cover retention and host-driven rollback. See the [published research](https://github.com/shetautnetjer/cognitive-harness-research/pull/34).
+
+PTAH-19 extends PTAH-18's checkpoint comparison. Public-shaped fixtures
+and a synthetic benchmark are built locally. No private replay data is
+included. The optional merge audit queries Git and GitHub read-only.

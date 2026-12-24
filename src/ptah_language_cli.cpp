@@ -1,4 +1,5 @@
 #include "adi/inventory.hpp"
+#include "adi/checkpoint.hpp"
 #include "adi/ptah.hpp"
 #include "adi/sha256.hpp"
 #include <algorithm>
@@ -33,27 +34,94 @@ std::optional<Value> literal(const std::string&s){
  return {};
 }
 Type value_type(const TypedValue&v){if(std::holds_alternative<int64_t>(v.data))return Type::I64;if(std::holds_alternative<bool>(v.data))return Type::Bool;if(std::holds_alternative<std::string>(v.data))return Type::Text;throw std::runtime_error("unsupported native type");}
-std::string read(const std::string&path){std::ifstream f(path,std::ios::binary);need(bool(f),"cannot open supplied input");std::string s;char b[4096];while(f){f.read(b,sizeof(b));s.append(b,(size_t)f.gcount());need(s.size()<=65536,"input too large");}need(f.eof(),"input read failed");return s;}
+std::string read(const std::string&path,size_t limit=65536){std::ifstream f(path,std::ios::binary);need(bool(f),"cannot open supplied input");std::string s;char b[4096];while(f){f.read(b,sizeof(b));s.append(b,(size_t)f.gcount());need(s.size()<=limit,"input too large");}need(f.eof(),"input read failed");return s;}
 Rows lex(const std::string&source,size_t max){
  std::istringstream f(source);std::string line;Rows rows;size_t n=0;
  while(std::getline(f,line)){++n;for(unsigned char c:line)need(c=='\t'||c=='\r'||(c>=32&&c<127),"non-ASCII or control byte");auto p=line.find('#');if(p!=std::string::npos)line.resize(p);std::istringstream ss(line);std::string t;Ins ins{{},n};while(ss>>t){need(t.size()<=256,"token too large");ins.t.push_back(t);}if(!ins.t.empty())rows.push_back(std::move(ins));need(rows.size()<=max,"too many records");}
  return rows;
 }
 Type operand_type(const std::string&s,const std::map<std::string,Type>&env){if(auto l=literal(s))return l->type;auto it=env.find(s);need(it!=env.end(),"unknown value "+s);return it->second;}
+bool checkpoint_op(const std::string& op) {
+    return op=="retain" || op=="rollback";
+}
+
+// The guard must dominate every visible result, including diagnostic emits.
+void check_guard(const Rows& rows) {
+    if(rows.empty() || !checkpoint_op(rows.front().t.front())) return;
+    std::set<std::string> guarded{rows.front().t[1]};
+    for(const auto& line:rows) {
+        const auto& t=line.t;
+        auto depends=[&](size_t first){
+            for(auto i=first;i<t.size();++i) if(guarded.contains(t[i])) return true;
+            return false;
+        };
+        if(t[0]=="verify" && depends(7)) guarded.insert(t[1]);
+        if(t[0]=="emit") need(guarded.contains(t[1]),"unguarded emit");
+        if(t[0]=="yield") need(depends(3),"unguarded yield");
+    }
+}
+
 Rows compile(const std::string&s){
  auto rows=lex(s,257);need(!rows.empty()&&rows[0].t==std::vector<std::string>{"ptah","1"},"expected ptah 1");rows.erase(rows.begin());
  std::map<std::string,Type> env;std::set<std::string> ids,claims,emits;std::set<Key> keys;
  for(const auto& in:rows){const auto&t=in.t;try{
-  if(t[0]=="observe"){need(t.size()==7&&symbol(t[1]),"observe NAME TYPE SUBJECT SCOPE SOURCE FIELD");need(ids.insert(t[1]).second,"duplicate symbol");for(size_t i=3;i<7;i++)need(name(t[i]),"bad source identifier");need(keys.insert({t[3],t[4],t[5]}).second,"one observed field per key in v0");env[t[1]]=type(t[2]);}
+  if(checkpoint_op(t[0])){
+      need(&in==&rows.front() && t.size()==2 && symbol(t[1]),"expected one leading retain NAME or rollback NAME");
+      ids.insert(t[1]);
+      claims.insert(t[1]);
+  }
+  else if(t[0]=="observe"){need(t.size()==7&&symbol(t[1]),"observe NAME TYPE SUBJECT SCOPE SOURCE FIELD");need(ids.insert(t[1]).second,"duplicate symbol");for(size_t i=3;i<7;i++)need(name(t[i]),"bad source identifier");need(keys.insert({t[3],t[4],t[5]}).second,"one observed field per key in v0");env[t[1]]=type(t[2]);}
   else if(t[0]=="let"){need(t.size()==6&&symbol(t[1])&&t[2]=="=","let NAME = VALUE OP VALUE");need(ids.insert(t[1]).second,"duplicate symbol");need(operand_type(t[3],env)==Type::I64&&operand_type(t[5],env)==Type::I64,"integer arithmetic only");need(t[4]=="+"||t[4]=="-"||t[4]=="*"||t[4]=="/","invalid arithmetic operator");env[t[1]]=Type::I64;}
   else if(t[0]=="verify"){need(t.size()>=6&&symbol(t[1])&&t[2]=="=","verify NAME = VALUE CMP VALUE [after CLAIM ...]");need(ids.insert(t[1]).second,"duplicate symbol");auto a=operand_type(t[3],env),b=operand_type(t[5],env);need(a==b,"comparison type mismatch");need(t[4]=="=="||t[4]=="!="||(a==Type::I64&&(t[4]=="<"||t[4]=="<="||t[4]==">"||t[4]==">=")),"invalid comparison");if(t.size()>6){need(t.size()>=8&&t[6]=="after","after requires prior claims");std::set<std::string> deps;for(size_t i=7;i<t.size();i++)need(claims.contains(t[i])&&deps.insert(t[i]).second,"unknown/forward/duplicate dependency");}claims.insert(t[1]);}
   else if(t[0]=="emit"){need(t.size()==2&&claims.contains(t[1])&&emits.insert(t[1]).second,"emit prior unique claim");}
   else if(t[0]=="yield"){need(t.size()>=4&&env.contains(t[1])&&t[2]=="after","yield VALUE after CLAIM ...");need(emits.insert("__yield."+t[1]).second,"duplicate yield");std::set<std::string> ds;for(size_t i=3;i<t.size();i++)need(claims.contains(t[i])&&ds.insert(t[i]).second,"unknown/forward/duplicate yield dependency");}
   else throw std::runtime_error("unknown instruction "+t[0]);
  }catch(const std::exception&e){throw std::runtime_error("line "+std::to_string(in.line)+": "+e.what());}}
- need(!emits.empty(),"no emit");return rows;
+ need(!emits.empty(),"no emit");check_guard(rows);return rows;
 }
-struct Snapshot {Heads heads;std::vector<Observation> obs;std::string digest;};
+uint64_t positive_epoch(const std::string& token) {
+    auto n=number<uint64_t>(token);
+    need(n && *n && std::to_string(*n)==token,"invalid checkpoint epoch");
+    return *n;
+}
+
+bool registry_id(const std::string& s) {
+    return s.size()==64 && s.find_first_not_of("0123456789abcdef")==std::string::npos;
+}
+
+Checkpoint load_checkpoint(const std::string& path) {
+    auto rows=lex(read(path,4*1024*1024),8193);
+    need(!rows.empty(),"empty checkpoint");
+    const auto& h=rows.front().t;
+    need(h.size()==4 && h[0]=="checkpoint" && h[1]=="1" && registry_id(h[3]),"bad checkpoint header");
+    Checkpoint cp{positive_epoch(h[2]),h[3],{}};
+    for(size_t i=1;i<rows.size();++i) {
+        const auto& t=rows[i].t;
+        need(t.size()==4 && t[0]=="record" && name(t[1]),"expected record ID TYPE LITERAL");
+        auto v=literal(t[3]);
+        need(v && type(t[2])==v->type,"checkpoint type mismatch");
+        if(v->type==Type::I64)
+            need(std::to_string(std::get<int64_t>(v->v->data))==t[3],"noncanonical checkpoint integer");
+        cp.records.emplace_back(t[1],t[2]+" "+t[3]);
+    }
+    return cp;
+}
+
+// Five trailing host arguments. A caller that requires a guard cannot
+// accidentally downgrade to an unguarded program or the other operation.
+Finding check_pair(const std::string& op, char** args) {
+    need(std::string(args[0])=="--"+op,"checkpoint operation mismatch");
+    auto base=load_checkpoint(args[1]);
+    auto replay=load_checkpoint(args[2]);
+    auto current=positive_epoch(args[3]);
+    if(op=="rollback") return check_rollback(base,replay,positive_epoch(args[4]),current);
+    std::string target=args[4];
+    if(target=="same") return check_retention(base,replay,current);
+    need(registry_id(target),"expected same or independent target registry digest");
+    return check_retention(base,replay,current,target);
+}
+
+struct Snapshot {Heads heads;std::vector<Observation> obs;std::string digest;std::string checkpoint;};
 Snapshot parse_snapshot(const std::string&s){
  Snapshot z;z.digest=Sha256::hash_hex(s);auto rows=lex(s,1024);
  for(auto&in:rows){const auto&t=in.t;
@@ -195,7 +263,21 @@ std::string label(Verdict v){if(v==Verdict::verified)return "verified";if(v==Ver
 int execute(const Rows&rows,const std::string&program,Snapshot z,const std::optional<Contract>& contract, std::ostream& output=std::cout){
  std::map<std::string,Value> env;std::map<std::string,Value> yields;std::vector<Claim> claims;std::vector<std::string> emits;auto ph=Sha256::hash_hex(program);
  for(auto&in:rows){auto&t=in.t;
- if(t[0]=="observe"){
+ if(checkpoint_op(t[0])){
+    need(!z.checkpoint.empty(),"missing verified checkpoint");
+    Key k{t[1],"compute","__ptah_checkpoint"};
+    z.heads.emplace(k,Head{1});
+    claims.push_back({t[1],k,"value",TypedValue{true},{}});
+    Observation o;
+    o.subject_id=k.subject;
+    o.permission_scope=k.scope;
+    o.provenance.source=k.source;
+    o.provenance.revision="1";
+    o.provenance.content_sha256=Sha256::hash_hex("ptah/checkpoint-claim/v1/"+ph+z.checkpoint);
+    o.uncertainty.abstained=false;
+    o.fields["value"]=TypedValue{true};
+    z.obs.push_back(std::move(o));
+ }else if(t[0]=="observe"){
   Key k{t[3],t[4],t[5]};auto ty=type(t[2]);std::string id="__obs."+t[1];Value v{ty,{}, {id}};
   v.v=current_value(z,k,t[6],ty);
   claims.push_back({id,k,t[6],v.v.value_or(fallback(ty)),{}});env.emplace(t[1],std::move(v));
@@ -303,13 +385,31 @@ Inventory load_view(const std::string& dir,const std::string& id){
 }
 int main(int argc,char**argv){try{
  if(argc==2 && std::string(argv[1])=="--capabilities"){
-    std::cout<<R"({"contracts":[1,2,3],"contract3_clauses":["require","require_equal","derive"],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
+    std::cout<<R"({"checkpoint_instructions":["retain","rollback"],"checkpoint_format":1,"contracts":[1,2,3],"contract3_clauses":["require","require_equal","derive"],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
     return 0;
  }
  need(argc>=3,"usage: ptah --check FILE | --run FILE SNAPSHOT");std::string cmd=argv[1];auto source=read(argv[2]);auto rows=compile(source);
  if(cmd=="--check"&&argc==3){std::cout<<"compiled "<<rows.size()<<" instructions\n";return 0;}
+ std::optional<Finding> guard;
+ if(checkpoint_op(rows.front().t[0])){
+    need(cmd=="--run" && (argc==9||argc==11||argc==13||argc==15),"missing checkpoint host arguments");
+    argc-=5;
+    guard=check_pair(rows.front().t[0],argv+argc);
+ }
  need(cmd=="--run"&&(argc==4||argc==6||argc==8||argc==10),"usage: ptah --check FILE | --run FILE SNAPSHOT [--contract HOST_CONTRACT [--epoch CURRENT]]");
  std::optional<Contract> contract;if(argc>=6){need(std::string(argv[4])=="--contract","expected --contract");contract=parse_contract(read(argv[5]),rows);}
+ if(guard && contract && contract->coverage)
+    need(contract->coverage->epoch==positive_epoch(argv[argc+3]),"checkpoint and contract epochs differ");
+ if(guard && guard->verdict!=Verdict::verified){
+    std::cout<<"{\"claim\":\""<<rows.front().t[1]<<"\",\"verdict\":\""<<label(guard->verdict)
+             <<"\",\"reason\":\""<<guard->reason<<"\",\"receipt\":\"\",\"value\":null}\n";
+    return 2;
+ }
+ auto inputs=[&](const std::string& payload){
+    auto z=parse_snapshot(payload);
+    if(guard) z.checkpoint=guard->receipt;
+    return z;
+ };
  auto snapshot=read(argv[3]);
  if(contract && contract->coverage){
     bool multi=!contract->authorities.empty();
@@ -353,7 +453,7 @@ int main(int argc,char**argv){try{
         std::ostringstream buffer;
         int status=2;
         auto gate=checked_evaluation(policy,records,workers,reload,[&](const std::string& receipt){
-            auto z=parse_snapshot(payload);
+            auto z=inputs(payload);
             z.digest=Sha256::hash_hex("ptah-16/covered/"+receipt+z.digest);
             status=execute(rows,source,std::move(z),contract,buffer);
             return Finding{Verdict::verified,"checked_buffer",receipt};
@@ -372,10 +472,10 @@ int main(int argc,char**argv){try{
                  <<"\",\"receipt\":\"\",\"value\":null}\n";
         return 2;
     }
-    auto z=parse_snapshot(payload);
+    auto z=inputs(payload);
     z.digest=Sha256::hash_hex("ptah-15/covered/"+coverage.receipt+z.digest);
     return execute(rows,source,std::move(z),contract);
  }
  need(argc<=6,"strict options require contract 2 or 3");
- return execute(rows,source,parse_snapshot(snapshot),contract);
+ return execute(rows,source,inputs(snapshot),contract);
  }catch(const std::exception&e){std::cerr<<e.what()<<"\n";return 1;}}

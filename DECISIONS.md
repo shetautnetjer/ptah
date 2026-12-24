@@ -24,3 +24,9 @@ Review of PR #6 identified unplanned registry replacement as a risk even
 when all protected outputs match. Default retention to the original registry.
 For a planned upgrade require an independent target pin from the host.
 Rollback always requires the original identity.
+
+## PTAH-19 · 2026-12-23
+Use one leading checkpoint claim with host-selected inputs. Reject outputs
+that bypass it. Preserve older programs and the native checkpoint API.
+Use separate installed processes for the SDK to avoid overlapping headers
+and symbols. The Git pilot checks evidence only and has no write path.
