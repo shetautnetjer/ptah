@@ -42,7 +42,7 @@ Rows lex(const std::string&source,size_t max){
 }
 Type operand_type(const std::string&s,const std::map<std::string,Type>&env){if(auto l=literal(s))return l->type;auto it=env.find(s);need(it!=env.end(),"unknown value "+s);return it->second;}
 bool checkpoint_op(const std::string& op) {
-    return op=="retain" || op=="rollback";
+    return op=="watch" || op=="retain" || op=="rollback";
 }
 
 // The guard must dominate every visible result, including diagnostic emits.
@@ -66,7 +66,7 @@ Rows compile(const std::string&s){
  std::map<std::string,Type> env;std::set<std::string> ids,claims,emits;std::set<Key> keys;
  for(const auto& in:rows){const auto&t=in.t;try{
   if(checkpoint_op(t[0])){
-      need(&in==&rows.front() && t.size()==2 && symbol(t[1]),"expected one leading retain NAME or rollback NAME");
+      need(&in==&rows.front() && t.size()==2 && symbol(t[1]),"expected one leading watch NAME, retain NAME or rollback NAME");
       ids.insert(t[1]);
       claims.insert(t[1]);
   }
@@ -116,6 +116,10 @@ Finding check_pair(const std::string& op, char** args) {
     auto current=positive_epoch(args[3]);
     if(op=="rollback") return check_rollback(base,replay,positive_epoch(args[4]),current);
     std::string target=args[4];
+    if(op=="watch") {
+        need(target=="same","watch requires the pinned registry");
+        return check_watch(base,replay,current);
+    }
     if(target=="same") return check_retention(base,replay,current);
     need(registry_id(target),"expected same or independent target registry digest");
     return check_retention(base,replay,current,target);
@@ -385,7 +389,7 @@ Inventory load_view(const std::string& dir,const std::string& id){
 }
 int main(int argc,char**argv){try{
  if(argc==2 && std::string(argv[1])=="--capabilities"){
-    std::cout<<R"({"checkpoint_instructions":["retain","rollback"],"checkpoint_format":1,"contracts":[1,2,3],"contract3_clauses":["require","require_equal","derive"],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
+    std::cout<<R"({"checkpoint_instructions":["retain","rollback","watch"],"checkpoint_format":1,"contracts":[1,2,3],"contract3_clauses":["require","require_equal","derive"],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
     return 0;
  }
  need(argc>=3,"usage: ptah --check FILE | --run FILE SNAPSHOT");std::string cmd=argv[1];auto source=read(argv[2]);auto rows=compile(source);

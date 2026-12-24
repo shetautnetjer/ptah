@@ -12,6 +12,10 @@ struct Checkpoint {
     Records records;
 };
 
+// Exact set of observed dependency IDs. Unknown states never earn a receipt.
+[[nodiscard]] Finding check_watch(const Checkpoint& baseline, const Checkpoint& replay,
+                                  std::uint64_t current_epoch);
+
 // Additions are allowed. The registry must match the baseline by default.
 [[nodiscard]] Finding check_retention(const Checkpoint& baseline, const Checkpoint& candidate,
                                       std::uint64_t current_epoch);

@@ -66,3 +66,21 @@ replay on three pinned C projects.
 [PTAH-24 conditional dependencies](benchmarks/conditional/README.md)
 tests failed file lookups, environment switches and the value of deeper
 investigation with a checkpointed Boros policy in shadow evaluation.
+
+### PTAH-25 dependency observations
+
+Use a leading `watch stable` and `emit stable` in a ptah 1 program with
+`ptah --run program snapshot --watch baseline replay CURRENT same`.
+The installed C++ equivalent is `adi::ptah::check_watch`. Supply identical
+ID sets with format 1 text records such as `record config text s:file:absent`
+or `record flag text s:env:v<DIGEST>` (64 lowercase hex digits).
+Pin the registry including the conditional probe plan outside the candidate.
+Compare fresh host observations only. Unknown, incomplete or stale input
+withholds the receipt. A known state change requires investigation.
+The guard cannot detect a dependency omitted from both captures or authenticate
+inputs. Do not use it to skip mandatory checks. Never export secret values.
+
+A missing or extra inventory row changes coverage and yields deferred.
+To report file creation or deletion, keep its ID and supply an explicit
+absent state on one side and a version digest on the other. That transition
+is refuted. Both outcomes withhold a receipt and require investigation.

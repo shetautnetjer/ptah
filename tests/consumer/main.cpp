@@ -9,6 +9,10 @@ int main(){
  if(adi::ptah::LiteralIndex(docs).find("needle").size()!=1) return 9;
  const std::vector<adi::ptah::Fact> facts{{"file","doc",{},{},{}}};
  if(!adi::ptah::trace_changes(docs,{},facts).invalidated.contains("file")) return 10;
+ const adi::ptah::Checkpoint watched{1,"r1",{{"file","text s:file:absent"}}};
+ const adi::ptah::Checkpoint same{2,"r1",watched.records};
+ if(adi::ptah::check_watch(watched,same,2).receipt.empty()) return 11;
+ if(!adi::ptah::check_watch(watched,{2,"r1",{{"file","text s:env:absent"}}},2).receipt.empty()) return 12;
  const adi::ptah::Checkpoint base{1,"r1",{{"protected","value"}}};
  const adi::ptah::Checkpoint replay{3,"r1",base.records};
  if(adi::ptah::check_retention(base,replay,3).receipt.empty()) return 5;
