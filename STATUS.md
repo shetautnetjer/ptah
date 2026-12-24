@@ -100,3 +100,14 @@ WorkspaceIndex initially failed to compile without its header. After implementat
 Persistent text search and bounded schedule replay passed local GCC/OpenMP
 19/19 and Clang ASan/UBSan 17/17 including two SQLite connections and
 reopening a database. Requires a trusted host capture. See docs/persistence.md.
+
+## PTAH-29 · Local candidate
+
+Advisory C++ replay choice with incomplete, ambiguous and no-match controls. Host validation required before use.
+
+## Persistent search query reuse
+
+A local C++20 trial on 46 Rust source files used 12 alternating pairs of
+1,750 warm lookups per build. Median batch time fell from 118.6 to 113.8 ms
+with matching location checksums. This is one local workload. The regression
+test covers alternating worktrees, invalid bindings, stale reads and refresh.

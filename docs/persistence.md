@@ -48,3 +48,12 @@ reports each omitted path, including on stale publication attempts.
 An excluded path remains unverified. Other inputs must be valid UTF-8.
 Like the in-memory index, persistent search removes the CR in a CRLF pair
 and preserves a lone trailing CR. Refresh older generations to reindex CRLF.
+
+## Repeated lookups
+
+Each persistent index retains up to three prepared statements on its own
+connection for the generation check, trigram lookup and literal scan.
+Each lookup still starts a read transaction and checks the requested
+generation. Cursors and bound arguments are released on success and on
+errors. Results are never cached across lookups. Continue to use a separate
+connection per worker and destroy the index before removing its database.

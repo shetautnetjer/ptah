@@ -70,3 +70,13 @@ Use an optional C++ host library over LiteralIndex. Pin immutable views by repos
 ## PTAH-28
 
 Keep SQLite optional and outside the verifier core. Reject stale generations and reuse. Treat incomplete exploration as an error.
+
+## PTAH-29
+
+Keep bounded evidence selection in the native host library. Compare complete alternatives and abstain on ambiguity. No grammar or permission change.
+
+## Persistent search query reuse
+
+Reuse the per-connection SQLite statements. Keep the generation check and
+query in the same read transaction. Release cursors and clear bindings on
+all exits. Do not share connections or reuse query results.
