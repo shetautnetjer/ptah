@@ -48,3 +48,11 @@ ptah --run memory.ptah current.snapshot --contract host.contract
 Every yield must be named once with the matching type and one derivation. Optional independent requirements use exact equality by default, or explicit == != and i64 < <= > >=. Derivation supports copy, or checked i64 arithmetic against a literal. The candidate program cannot reference reserved internal identifiers. All contracted yields are admitted together or withheld together; diagnostic emits may still report individual claim verdicts. Withheld values are null, and contract mode explains unsuccessful leaves with scoped source/field, status and reason. A release suppressed by another contracted output reports contract_atomic_release. Contract digest, exact snapshot digest, program digest and native typed receipts bind these read-only outputs. This is not an atomic change to the observed world, a memory-safety proof or authorization. Snapshot authentication, replay protection, capture completeness, freshness, authorized use-side revalidation and actual action permissions remain the host's responsibilities. Single-field input records and unitless v0 types remain limits. If the host permits caller-supplied replacement contracts or stale heads, verifier checks do not repair that trust boundary. Plain uncontracted --run remains an experimental read-only authoring mode, not suitable for contract-mandated consumers.
 
 Candidate scope includes a synthetic consent tautology counterexample, incorrect arithmetic output, numeric-domain guard, conflicting/missing/stale/wrong-subject/scope observations, and all-or-none multi-yield release. Next independently qualify canonical source ownership/coverage and incremental state, before expanding language effects or deploying GPU acceleration.
+
+## Comparing observations in host contract 3
+
+Use [`require_equal`](inventories.md#comparing-restored-behavior-with-a-reference)
+to bind two current, distinctly keyed fields of the same declared type to a
+yield. This is a host clause. The program grammar remains `ptah 1`.
+[Checkpoint verification](checkpoints.md) covers protected sets and exact
+restoration in the C++ SDK.

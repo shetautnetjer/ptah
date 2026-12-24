@@ -36,6 +36,12 @@ Builds, installed package consumers, branch checks and packaging are checked by 
 
 Run `ptah --capabilities` and see [inventory checks, dependency revalidation and worker selection](docs/inventories.md). A host must pin the authority set independently. Older contract versions retain their existing behavior.
 
+### Comparing checkpoints
+
+[PTAH-18](docs/checkpoints.md) adds `require_equal` to host contract 3 and
+two native checks to `Ptah::core`. The host retains control of the baseline,
+executes any restore and supplies fresh observations for verification.
+
 ### Repeated verification
 
 [Incremental SDK verification](docs/incremental.md) rechecks changed keys and downstream claims in a fixed graph. The reference verify function remains available.

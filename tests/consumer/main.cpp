@@ -1,8 +1,13 @@
+#include "adi/checkpoint.hpp"
 #include "adi/inventory.hpp"
 #include "adi/ptah.hpp"
 #include "adi/parallel.hpp"
 #include <vector>
 int main(){
+ const adi::ptah::Checkpoint base{1,"r1",{{"protected","value"}}};
+ const adi::ptah::Checkpoint replay{3,"r1",base.records};
+ if(adi::ptah::check_retention(base,replay,3).receipt.empty()) return 5;
+ if(adi::ptah::check_rollback(base,replay,2,3).receipt.empty()) return 6;
  if(!adi::ptah::VerificationPlan({}).refresh({}, {}, 2).report.empty()) return 4;
  if(adi::ptah::hash_records({{"id","test"}},2).size()!=1) return 3;
  const std::vector<int> a={1,2,3};

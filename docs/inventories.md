@@ -32,3 +32,39 @@ Workers hash distinct records and compare distinct inventories using the macro-n
 ## Lessons from unanimous omissions
 
 An inventory can prove only what its authority can see. If all inputs share one failure, agreement may be wrong. For consequential decisions require an additional independently operated audit inventory. Defer if it cannot be obtained. Track correct results withheld as well as incorrect releases. Keep investigation ranking separate from the permission to release.
+
+## Comparing restored behavior with a reference
+
+PTAH-18 adds an equality obligation to contract 3. Check
+`ptah --capabilities` for `require_equal` in `contract3_clauses` before use.
+If it is absent, withhold the decision and use a compatible verifier.
+
+    require_equal OUTPUT LABEL TYPE LEFT_SUBJECT LEFT_SCOPE LEFT_SOURCE LEFT_FIELD RIGHT_SUBJECT RIGHT_SCOPE RIGHT_SOURCE RIGHT_FIELD
+
+For example, after declaring an output named `release`, a host can specify
+
+    require_equal release restored text next read candidate digest prior read baseline digest
+
+Use the usual output derivation and inventory rules. The left field represents
+the candidate. The right field is the reference. Their subject/scope/source
+keys must differ. Each uses its own current head. Revisions may differ.
+Both values must settle with the declared type (`text`, `bool` or `i64`).
+This compares exact typed values. It does not normalize strings or interpret
+them as file paths. Labels must be unique per output across both kinds of
+requirement. Contracts 1 and 2 reject this clause.
+
+The reference is verified first. The candidate observation must then match
+that value. The yield depends on both native claims even when a program
+verifies only a tautology. A mismatch, missing evidence, stale observation
+or conflict prevents all contracted values from being released. No string
+or numeric default can stand in for absent evidence.
+
+Distinct keys can share one faulty source. The host still has to choose the
+reference independently, pin complete inventories, and ensure that the
+comparison covers the intended behavior. For rollback, restore the prior
+artifact separately, advance the epoch and dependencies that changed, then
+collect new observations. Never treat an old receipt as evidence of a new run.
+A match establishes equality of the recorded fields only.
+
+Run `python3 -I tests/require_equal.py build/ptah` for a self-contained pair
+of inventory fixtures, a mismatched replay, and a fresh-epoch recovery.
