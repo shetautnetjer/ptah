@@ -49,3 +49,9 @@ Coverage gaps require investigation. No automatic test skipping or execution.
 Keep compiler prerequisites separate from positive execution counts and
 host-identified reads. Unobserved consumers remain unknown. Retain every
 mandatory test. The analysis tool runs only an explicitly trusted baseline.
+
+## PTAH-23
+Treat observed accesses as advisory. Require broad replay on unmapped
+changes. Restrict this comparison to fixed builds and runtime inputs.
+Future trials should measure failed file lookups and conditionally
+inactive dependencies. No permission to narrow mandatory CI.

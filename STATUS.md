@@ -61,3 +61,10 @@ Discovery is advisory. A d4dea85 replay linked 31 files and 65 compiler
 dependencies. Eleven of twelve tests produced native coverage. A separate
 header mutation prioritized two tests including the single failing test.
 This small control does not establish general recall. See docs/discovery.md.
+
+## PTAH-23 · Integration benchmark
+PTAH-22 merged through edge in #10 at 9ce4770. Owner Aya for Khamani.
+On 15 controlled changes across Jansson, json-c and inih, positive
+reads missed all 14 failures due to two previously absent files.
+Fallback covered all 49 failures with 537 of 1265 test executions.
+See benchmarks/dynamic/README.md for scope, controls and timing.

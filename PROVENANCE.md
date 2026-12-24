@@ -28,3 +28,7 @@ PTAH-22 uses local compiler depfiles, per-test LLVM profiles and a C++
 journal over host-supplied snapshots. The historical baseline is d4dea85.
 The isolated mode mutation is a synthetic control. Keep raw profiles,
 JUnit reports, host identities and local traces outside the source tree.
+
+PTAH-23 downloads three pinned upstream releases for local testing only.
+The harness and synthetic cases are original. Upstream source, binaries,
+JUnit results and runtime traces stay outside this repository.
