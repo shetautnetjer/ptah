@@ -51,3 +51,7 @@ cover native retention and rollback claims, format 1 and verification replay.
 
 [Commit evidence and verified-input search](docs/commit-evidence.md) describes
 read-only host tools for open pull requests, literal search and pinned SQLite snapshots.
+
+[Native search and change impact](docs/native-trace.md) explains how to
+index committed text, trace stale evidence to its known consumers and
+select tests through the C++ library or optional libgit2 CLI.

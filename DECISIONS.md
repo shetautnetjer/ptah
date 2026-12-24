@@ -37,3 +37,10 @@ Bind an independently sealed selection of Git blobs to a Ptah receipt before
 literal search. Keep Git, SQLite and ripgrep in the host. Optional Boros
 ranking cannot skip deterministic checks. Revert these tools independently
 of the language if the host assumptions change.
+
+## PTAH-21 · 2026-12-23
+Keep the C++ index and impact library independent of Git. Use optional
+libgit2 for immutable tree reads. Reuse VerificationPlan for invalidation.
+Pin the reviewed ledger independently of the candidate. Report consumers
+from recorded usage only. Changed evidence triggers rechecking.
+Coverage gaps require investigation. No automatic test skipping or execution.

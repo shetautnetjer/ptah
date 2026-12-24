@@ -1,0 +1,19 @@
+trace 1 96fe730540f72406b4eb80bd570a697d8d77faa7
+# Demonstration on two historical Ptah revisions. The example use is synthetic.
+fact verifier tools/ptah_find.py
+test verifier ptah_commit_evidence
+fact guide docs/commit-evidence.md
+needs guide verifier
+test guide ptah_commit_evidence
+fact entry README.md
+needs entry guide
+test entry ptah_commit_evidence
+fact search-tests tests/commit_evidence.py
+needs search-tests verifier
+test search-tests ptah_commit_evidence
+fact reported-search -
+needs reported-search guide
+use reported-search example-reader sample-run-01
+test reported-search ptah_commit_evidence
+fact merge-audit tools/check_merged_pr.py
+test merge-audit ptah_git_evidence
