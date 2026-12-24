@@ -7,7 +7,9 @@ import sys
 import tempfile
 import unittest
 
-EXE = Path(sys.argv.pop(1)).resolve()
+EXE = Path(__file__).resolve().parents[1]/"build"/"ptah"
+if __name__ == "__main__" and len(sys.argv)>1 and not sys.argv[1].startswith("-"):
+    EXE = Path(sys.argv.pop(1)).resolve()
 A, B = "a"*64, "b"*64
 ITEM = "record keep bool false\nrecord count i64 0\nrecord key text s:stable\n"
 ADD = "record added text s:new\n"

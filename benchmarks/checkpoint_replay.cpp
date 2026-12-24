@@ -42,13 +42,19 @@ void parity(const Report& a,const Report& b) {
             throw std::runtime_error("result differs");
     }
 }
-int main(int argc,char** argv){
+int main(int argc,char** argv) try {
     std::vector<Claim> claims;
     Heads heads;
     std::vector<Observation> initial;
+    std::set<std::string> known;
     for(auto& [id,value]:fixture(argc,argv)){
         Claim c{id,{id,"read","host"},"value",TypedValue{value},{}};
-        auto root=id.substr(0,id.rfind('.'))+".trace";
+        const auto dot=id.rfind('.');
+        if(dot==std::string::npos || dot==0 || dot+1==id.size())
+            throw std::runtime_error("expected GROUP.trace or GROUP.FIELD");
+        if(!known.insert(id).second) throw std::runtime_error("duplicate claim");
+        auto root=id.substr(0,dot)+".trace";
+        if(!known.contains(root)) throw std::runtime_error("expected GROUP.trace before child");
         if(root!=id) c.requires_verified.push_back(root);
         claims.push_back(c);
         heads.emplace(c.key, Head{1});
@@ -108,4 +114,7 @@ int main(int argc,char** argv){
         obs=initial;
         refresh("all_restored",5);
     }
+} catch(const std::exception& error) {
+    std::cerr<<"Replay unavailable: "<<error.what()<<"\n";
+    return 1;
 }

@@ -5,7 +5,9 @@ import sys
 import unittest
 from unittest.mock import patch
 
-EXE = Path(sys.argv.pop(1)).resolve()
+EXE = Path(__file__).resolve().parents[1]/"build"/"ptah"
+if __name__ == "__main__" and len(sys.argv)>1 and not sys.argv[1].startswith("-"):
+    EXE = Path(sys.argv.pop(1)).resolve()
 spec = importlib.util.spec_from_file_location("pr", Path(__file__).resolve().parents[1]/"tools/check_merged_pr.py")
 pr = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pr)
