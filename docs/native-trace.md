@@ -58,7 +58,7 @@ coverage is uncertain and always run mandatory CI.
 ### Ledger
 
 The header is `trace 1 BASE_COMMIT`. Subsequent records are whitespace
-separated with an optional double-quoted path or argument. List facts in
+separated with an optional double-quoted path or argument. Use `"-"` for a file named `-`. Only the unquoted dash denotes a derived fact. List facts in
 dependency order. A line starting with # is a comment.
 
 | Record | Meaning |

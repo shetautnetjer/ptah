@@ -27,11 +27,14 @@ class Trace(unittest.TestCase):
             (repo/"spare").write_text("unrelated\n")
             (repo/"binary").write_bytes(b"old\x00")
             (repo/"link").symlink_to("config file")
+            (repo/"-").write_text("before")
             base = commit("base")
             (repo/"config file").write_text("new")
             head = commit("change config")
             (repo/"config file").rename(repo/"moved")
             moved = commit("rename")
+            (repo/"-").write_text("after")
+            dash = commit("literal dash")
             (repo/"model").write_text("uncommitted\n")
             def call(*args, fail=False):
                 r = subprocess.run([BIN,*args],capture_output=True,timeout=10)
@@ -55,6 +58,10 @@ class Trace(unittest.TestCase):
             spec = (f'trace 1 {base}\nfact rule "config file"\ntest rule rule_unit\n'
                     'fact decision model\nneeds decision rule\nuse decision worker run-71\n'
                     'test decision integration\nfact unaffected spare\n')
+            ledger.write_text(f'trace 1 {moved}\nfact literal "-"\nfact derived -\nneeds derived literal\n')
+            diff = call("impact",repo,moved,dash,ledger,hashlib.sha256(ledger.read_bytes()).hexdigest())
+            self.assertEqual([x["fact"] for x in diff["invalidated"]],["literal","derived"])
+            self.assertFalse(diff["unmapped_paths"])
             ledger.write_text(spec)
             seal = hashlib.sha256(ledger.read_bytes()).hexdigest()
             trace = call("impact",repo,base,head,ledger,seal)

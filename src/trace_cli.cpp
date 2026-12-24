@@ -112,11 +112,13 @@ std::vector<Fact> parse(const std::string& path,const std::string& seal,const st
         if(line.empty() || line.front()=='#') continue;
         std::istringstream row(line);
         std::string op,id,arg,run,junk;
-        require(bool(row>>op>>id>>std::quoted(arg)) && id.size()<=128 &&
+        require(bool(row>>op>>id>>std::ws),"expected ledger key");
+        const bool quoted=row.peek()=='"';
+        require(bool(row>>std::quoted(arg)) && id.size()<=128 &&
                 !arg.empty() && arg.size()<=1024,"expected ledger record");
         if(op=="fact"){
             require(ids.emplace(id,facts.size()).second,"duplicate fact");
-            facts.push_back({id,arg=="-"?"":arg,{},{},{}});
+            facts.push_back({id,!quoted && arg=="-"?"":arg,{},{},{}});
         }else{
             require(ids.contains(id),"unknown fact");
             auto& f=facts.at(ids.at(id));
