@@ -84,3 +84,5 @@ A missing or extra inventory row changes coverage and yields deferred.
 To report file creation or deletion, keep its ID and supply an explicit
 absent state on one side and a version digest on the other. That transition
 is refuted. Both outcomes withhold a receipt and require investigation.
+
+For C++ hosts coordinating agent worktrees, see [pinned workspace indexes](docs/workspace.md).
