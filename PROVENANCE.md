@@ -14,3 +14,8 @@ cover retention and host-driven rollback. See the [published research](https://g
 PTAH-19 extends PTAH-18's checkpoint comparison. Public-shaped fixtures
 and a synthetic benchmark are built locally. No private replay data is
 included. The optional merge audit queries Git and GitHub read-only.
+
+PTAH-20 extends the read-only PTAH-19 pilot. Repository history supplies
+commit identities and path references for an optional offline experiment.
+Only source and synthetic controls are included. The host supplies trusted
+pins and authenticated access to GitHub. No model checkpoints are packaged.
