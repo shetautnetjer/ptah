@@ -48,6 +48,21 @@ public:
     }
     PersistentIndex(const PersistentIndex&)=delete;
     ~PersistentIndex(){sqlite3_close(db);}
+    // Explicit mixed-tree capture. Report exclusions to the host for coverage decisions.
+    struct TextRefresh {
+        bool published;
+        std::vector<std::string> excluded;
+    };
+    [[nodiscard]] TextRefresh replace_text(const WorkspaceKey& k,const std::string& expected,
+                                           const std::string& rev,Documents docs){
+        std::vector<std::string> excluded;
+        for(auto it=docs.begin();it!=docs.end();){
+            if(it->second.bytes.find('\0')==std::string::npos){++it;continue;}
+            excluded.push_back(it->first);
+            it=docs.erase(it);
+        }
+        return {replace(k,expected,rev,docs),std::move(excluded)};
+    }
     bool replace(const WorkspaceKey& k,const std::string& expected,const std::string& rev,const Documents& docs){
         if(k.repository.empty()||k.worktree.empty()||rev.empty()||rev==expected)throw std::invalid_argument("need fresh generation");
         sql("BEGIN IMMEDIATE");
@@ -67,7 +82,9 @@ public:
                 while(start<d.bytes.size()){
                     auto end=d.bytes.find('\n',start);
                     add.bind(1,k.repository);add.bind(2,k.worktree);add.bind(3,path);
-                    add.bind(4,std::to_string(++line));add.bind(5,d.bytes.substr(start,end-start));
+                    auto body=d.bytes.substr(start,end-start);
+                    if(end!=std::string::npos && !body.empty() && body.back()=='\r')body.pop_back();
+                    add.bind(4,std::to_string(++line));add.bind(5,body);
                     add.row();sqlite3_reset(add.stmt);
                     if(end==std::string::npos)break;
                     start=end+1;
