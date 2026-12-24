@@ -46,3 +46,12 @@ Original host API, documentation and tests built on the existing Ptah literal in
 ## PTAH-28
 
 Original C++20 headers and tests. SQLite3 is linked externally for the persistence test. No third-party repository contents, source indexes or agent traces ship here.
+
+## PTAH-29
+
+Original C++20 adapter over check_retention with controlled regression tests. No learned weights or external examples packaged.
+
+## Persistent search query reuse
+
+Original C++20 host implementation and synthetic regressions. Uses the
+existing optional SQLite dependency. No source corpus ships with the change.

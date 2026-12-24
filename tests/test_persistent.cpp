@@ -22,6 +22,28 @@ int main() try {
     auto nested=dir/"cleanup";
     try { TestDirectory temp(nested); throw std::logic_error("test unwind"); }
     catch(const std::logic_error&){require(!std::filesystem::exists(nested));}
+    {
+        PersistentIndex index(":memory:");
+        WorkspaceKey left{"repo","left"},right{"repo","right"};
+        require(index.replace(left,"","one",{{"a",{"alphaX"}}}));
+        require(index.replace(right,"","one",{{"b",{"betaY"}}}));
+        for(int round=0;round<3;++round){
+            require(index.find(left,"one","alpha").size()==1);
+            require(index.find(right,"one","alpha").empty());
+            require(index.find(right,"one","Y").size()==1);
+            bool rejected=false;
+            try{index.find(left,"one",std::string("x\0",2));}
+            catch(const std::invalid_argument&){rejected=true;}
+            require(rejected && index.find(left,"one","X").size()==1);
+            rejected=false;
+            try{index.find(right,"stale","beta");}
+            catch(const std::runtime_error&){rejected=true;}
+            require(rejected && index.find(right,"one","beta").size()==1);
+        }
+        require(index.replace(left,"one","two",{{"c",{"gammaZ"}}}));
+        require(index.find(left,"two","alpha").empty());
+        require(index.find(left,"two","gamma").size()==1);
+    }
     auto path=(dir/"state.db").string();
     for(const auto& invalid : {std::string{},path+std::string("\0other",6)}){
         bool rejected=false;

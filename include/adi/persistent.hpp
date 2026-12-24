@@ -2,6 +2,7 @@
 #include "adi/workspace.hpp"
 #include <sqlite3.h>
 #include <algorithm>
+#include <optional>
 namespace adi::ptah {
 // Trusted host database, one connection per worker. Index UTF-8 text lines.
 class PersistentIndex {
@@ -34,6 +35,19 @@ class PersistentIndex {
             return reinterpret_cast<const char*>(p);
         }
     };
+    // One worker owns the connection. Reuse the query plans only. A lease
+    // releases the cursor and all arguments, including on a failed bind.
+    std::optional<Statement> read_head,search_fts,search_literal;
+    struct Lease {
+        Statement& query;
+        Lease(std::optional<Statement>& slot,sqlite3* db,const char* text)
+            : query(slot ? *slot : slot.emplace(db,text)) {}
+        Lease(const Lease&)=delete;
+        ~Lease(){
+            sqlite3_reset(query.stmt);
+            sqlite3_clear_bindings(query.stmt);
+        }
+    };
 public:
     explicit PersistentIndex(const std::string& path){
         if(path.empty() || path.find('\0')!=std::string::npos)
@@ -47,7 +61,12 @@ public:
         } catch(...){sqlite3_close(db);throw;}
     }
     PersistentIndex(const PersistentIndex&)=delete;
-    ~PersistentIndex(){sqlite3_close(db);}
+    ~PersistentIndex(){
+        read_head.reset();
+        search_fts.reset();
+        search_literal.reset();
+        sqlite3_close(db);
+    }
     // Explicit mixed-tree capture. Report exclusions to the host for coverage decisions.
     struct TextRefresh {
         bool published;
@@ -100,11 +119,15 @@ public:
         bool fast=q.size()>=3 && std::all_of(q.begin(),q.end(),[](unsigned char c){return c>=32&&c<127;});
         sql("BEGIN");
         try{
-            Statement h(db,"SELECT rev FROM pt_heads WHERE repo=? AND tree=?");
+            Lease head(read_head,db,"SELECT rev FROM pt_heads WHERE repo=? AND tree=?");
+            auto& h=head.query;
             h.bind(1,k.repository);h.bind(2,k.worktree);
             if(!h.row()||h.field(0)!=rev)throw std::runtime_error("stale generation");
             sqlite3_reset(h.stmt);
-            Statement s(db,fast?"SELECT path,num,body FROM pt_lines WHERE repo=? AND tree=? AND body MATCH ? ORDER BY path,CAST(num AS INTEGER)":"SELECT path,num,body FROM pt_lines WHERE repo=? AND tree=? AND instr(body,?) ORDER BY path,CAST(num AS INTEGER)");
+            Lease search(fast?search_fts:search_literal,db,fast?
+                "SELECT path,num,body FROM pt_lines WHERE repo=? AND tree=? AND body MATCH ? ORDER BY path,CAST(num AS INTEGER)":
+                "SELECT path,num,body FROM pt_lines WHERE repo=? AND tree=? AND instr(body,?) ORDER BY path,CAST(num AS INTEGER)");
+            auto& s=search.query;
             std::string term;
             if(fast){term='"';for(char c:q){term+=c;if(c=='"')term+=c;}term+='"';}
             s.bind(1,k.repository);s.bind(2,k.worktree);s.bind(3,fast?term:q);
