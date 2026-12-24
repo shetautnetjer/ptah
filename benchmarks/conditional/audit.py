@@ -108,8 +108,18 @@ def verify(source, original, replayed, output, sdk, ptah):
             capture_output=True,
             check=False,
         )
-        item = json.loads(r.stdout)
-        assert r.returncode == want and bool(item["receipt"]) == (want == 0), item
+        if r.returncode != want:
+            raise RuntimeError(f"{op} {path.name}: expected exit {want}, got {r.returncode}")
+        try:
+            item = json.loads(r.stdout)
+        except (ValueError, UnicodeError) as error:
+            raise RuntimeError(f"{op} {path.name}: invalid verifier response") from error
+        expected = "verified" if want == 0 else "refuted"
+        if not isinstance(item, dict) or item.get("verdict") != expected:
+            raise RuntimeError(f"{op} {path.name}: expected {expected}")
+        receipt = item.get("receipt")
+        if not isinstance(receipt, str) or len(receipt) != (64 if want == 0 else 0):
+            raise RuntimeError(f"{op} {path.name}: invalid or missing receipt field")
         records.append([path.name, item])
         print(op, path.name, item["verdict"])
     save(output / "receipts.json", records)
