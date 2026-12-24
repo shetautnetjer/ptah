@@ -80,4 +80,33 @@ int main(){
     bad=facts;
     bad.push_back(facts.front());
     reject([&]{(void)trace_changes(docs,docs,bad);});
+    FactJournal journal(docs);
+    reject([&]{ (void)journal.read("file:a"); });
+    journal.begin("builder","build-1");
+    auto first=journal.read("file:a");
+    expect(journal.read("file:a")==first);
+    journal.derive("summary",first.substr(0,5));
+    journal.begin("reviewer","review-1","summary_test");
+    expect(journal.read("derived:summary")=="first");
+    journal.begin("other","other-1","independent");
+    (void)journal.read("file:b");
+    auto update_docs=docs;
+    update_docs.at("a").bytes="replacement";
+    auto observed=journal.impact(update_docs);
+    expect(observed.invalidated==std::set<std::string>{"file:a","derived:summary"});
+    expect(observed.uses.size()==2 && observed.uses.contains({"builder","build-1"}) &&
+           observed.uses.contains({"reviewer","review-1"}));
+    expect(observed.rerun==std::set<std::string>{"summary_test"});
+    expect(journal.impact(docs).invalidated.empty());
+    reject([&]{ journal.begin("builder","build-1"); });
+    reject([&]{ journal.begin("","run"); });
+    journal.begin("builder","build-2");
+    reject([&]{ journal.derive("empty",""); });
+    (void)journal.read("file:b");
+    reject([&]{ (void)journal.read("file:missing"); });
+    reject([&]{ journal.derive("incomplete",""); });
+    journal.begin("builder","build-3");
+    (void)journal.read("file:b");
+    reject([&]{ journal.derive("summary","overwrite"); });
+
 }

@@ -55,3 +55,6 @@ read-only host tools for open pull requests, literal search and pinned SQLite sn
 [Native search and change impact](docs/native-trace.md) explains how to
 index committed text, trace stale evidence to its known consumers and
 select tests through the C++ library or optional libgit2 CLI.
+
+[PTAH-22 discovery](docs/discovery.md) records native caller reads and
+uses compiler inputs and per-test LLVM coverage to prioritize CTest reruns.

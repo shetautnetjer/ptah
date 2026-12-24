@@ -54,3 +54,10 @@ required. Ten queries matched Git literal search on a real review change.
 Three changed files affected five of six registered facts. The selected
 CTest target passed. The fixture is small and the mappings are explicit.
 Review coverage before relying on a subset. See docs/native-trace.md.
+
+## PTAH-22 · Integration candidate
+Owner Aya for Khamani. PTAH-21 merged via PR #9 at 85b0c4f.
+Discovery is advisory. A d4dea85 replay linked 31 files and 65 compiler
+dependencies. Eleven of twelve tests produced native coverage. A separate
+header mutation prioritized two tests including the single failing test.
+This small control does not establish general recall. See docs/discovery.md.

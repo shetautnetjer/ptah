@@ -47,4 +47,26 @@ struct Impact {
 // topologically ordered fact ledger. Changed evidence retires a prior receipt.
 [[nodiscard]] Impact trace_changes(const Documents& base, const Documents& next,
                                    const std::vector<Fact>& facts);
+
+// One trusted host, one immutable baseline, sequential invocations.
+// A run describes a single computation. Its output depends on every read.
+class FactJournal {
+public:
+    explicit FactJournal(Documents baseline);
+    void begin(std::string consumer, std::string run, std::string test = {});
+    [[nodiscard]] std::string read(const std::string& id);
+    void derive(const std::string& name, std::string value);
+    [[nodiscard]] const std::vector<Fact>& facts() const { return facts_; }
+    [[nodiscard]] Impact impact(const Documents& candidate) const;
+private:
+    Documents baseline_;
+    std::vector<Fact> facts_;
+    std::map<std::string,std::size_t> positions_;
+    std::map<std::string,std::string> outputs_;
+    std::set<std::pair<std::string,std::string>> seen_;
+    std::pair<std::string,std::string> current_;
+    std::set<std::string> reads_;
+    std::string test_;
+    bool active_{};
+};
 } // namespace adi::ptah

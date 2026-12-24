@@ -23,3 +23,8 @@ pins and authenticated access to GitHub. No model checkpoints are packaged.
 PTAH-21 uses two historical Ptah revisions and a synthetic example consumer.
 No private use ledger is distributed. The native tests create a local
 temporary Git repository and never contact a remote.
+
+PTAH-22 uses local compiler depfiles, per-test LLVM profiles and a C++
+journal over host-supplied snapshots. The historical baseline is d4dea85.
+The isolated mode mutation is a synthetic control. Keep raw profiles,
+JUnit reports, host identities and local traces outside the source tree.
