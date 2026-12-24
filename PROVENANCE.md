@@ -42,3 +42,7 @@ PTAH-25 promotes observed file and environment state comparison from the conditi
 ## PTAH-27
 
 Original host API, documentation and tests built on the existing Ptah literal index. The two-actor model and real writer race use standard C++20 only. No external project sources, private traces, model data or benchmarks are packaged.
+
+## PTAH-28
+
+Original C++20 headers and tests. SQLite3 is linked externally for the persistence test. No third-party repository contents, source indexes or agent traces ship here.
