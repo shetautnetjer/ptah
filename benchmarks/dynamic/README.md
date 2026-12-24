@@ -46,7 +46,8 @@ toolchains and benchmark definitions and is not a general isolation service.
 - Use native ptah-trace impact for both ledgers. The guarded policy uses
   the observed subset unless coverage_gap is true, then runs the full
   inventory. This includes the three documentation controls.
-- Replay selected and full suites separately in fresh build copies, three
+- Require covered names to match the CTest inventory. Run the full suite
+  without a test filter. Replay selected and full suites separately in fresh build copies, three
   times per method with alternating order. Verify identical failures on
   common tests. Counts below are per test and change, excluding repetitions.
 

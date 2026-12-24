@@ -47,12 +47,14 @@ def observed(fd, dirs):
     return out
 
 
-def runset(src, b, names, profile=False):
+def runset(src, b, names, profile=False, *, full=False):
     assert names and all(re.fullmatch(r"[\w.-]+", x) for x in names)
     pattern = "^(" + "|".join(map(re.escape, names)) + ")$"
     xml = b / "ptah.xml"
     xml.unlink(missing_ok=True)
-    args = ["ctest", "--output-junit", "ptah.xml", "--no-tests=error", "-R", pattern]
+    args = ["ctest", "--output-junit", "ptah.xml", "--no-tests=error"]
+    if not full:
+        args += ["-R", pattern]
     if not profile:
         args = ["env", "LLVM_PROFILE_FILE=/dev/null", *args]
     p = sp.run(box(src, b, *args), check=False, capture_output=True, timeout=100)

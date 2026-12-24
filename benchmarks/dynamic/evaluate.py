@@ -12,9 +12,17 @@ from collect import HERE, PINS, ROOT, d, git, runset
 METHODS = ["static", "observed", "guard", "full"]
 
 
+def inventory(folder):
+    tests = json.loads((folder / "inventory.json").read_text())
+    names = sorted(t["name"] for t in tests)
+    if not names or names != sorted(json.loads((folder / "coverage.json").read_text())):
+        raise ValueError("incomplete or ambiguous baseline coverage")
+    return names
+
+
 def evaluate(repo, cases, results, trace):
     folder = ROOT / "data" / repo
-    names = sorted(json.loads((folder / "coverage.json").read_text()))
+    names = inventory(folder)
     with tempfile.TemporaryDirectory(dir=folder) as tmp:
         tmp = Path(tmp)
         clone = tmp / "git"
@@ -129,7 +137,9 @@ def evaluate(repo, cases, results, trace):
                             work = Path(t) / "build"
                             shutil.copytree(folder / "build", work, symlinks=True)
                             start = time.perf_counter()
-                            failures, _ = runset(src, work, entry["tests"])
+                            failures, _ = runset(
+                                src, work, entry["tests"], full=method == "full"
+                            )
                             elapsed = time.perf_counter() - start
                             if trial == 0:
                                 shutil.copyfile(
