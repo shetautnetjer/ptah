@@ -80,3 +80,11 @@ Keep bounded evidence selection in the native host library. Compare complete alt
 Reuse the per-connection SQLite statements. Keep the generation check and
 query in the same read transaction. Release cursors and clear bindings on
 all exits. Do not share connections or reuse query results.
+
+## PTAH-33 · proposed
+
+Use VerificationPlan for direct facts. Propagate changed read sets over
+both graph versions and rebuild affected receipts from reachable leaves.
+Revalidate pinned inventory coverage twice. Fail on excessive work,
+reentrancy or authority drift. Emit a sorted delta and require an external
+root pin. The in-process cache confers no source or action authority.
