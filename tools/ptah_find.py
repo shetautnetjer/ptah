@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import sqlite3
 import stat
+import os
 import subprocess
 import sys
 import tempfile
@@ -103,6 +104,15 @@ def checkpoint(identity,epoch):
     return f"checkpoint 1 {epoch} {digest(encode(identity))}\n".encode()+records.encode()
 
 
+def bounded_file(path, limit):
+    require(path.is_file(), "regular file required")
+    with path.open("rb") as source:
+        require(stat.S_ISREG(os.fstat(source.fileno()).st_mode), "regular file required")
+        data = source.read(limit+1)
+    require(len(data)<=limit, "file exceeds input limit")
+    return data
+
+
 def verified_search(binary, binary_sha256, baseline, seal, identity, streams, needle):
     require(binary.is_absolute() and digest(baseline)==seal,"untrusted checkpoint or executable")
     require(needle and len(needle)<=256 and not any(c in needle for c in "\n\r\x00"),
@@ -110,24 +120,21 @@ def verified_search(binary, binary_sha256, baseline, seal, identity, streams, ne
     require(len(streams)==len(identity["entries"]) and all(
         path==entry["path"] and digest(data)==entry["stream_sha256"]
         for (path,data),entry in zip(streams,identity["entries"])),"stream drift")
-    require(binary.is_file(), "regular verifier required")
-    with binary.open("rb") as executable, tempfile.TemporaryDirectory() as d:
-        import os
-        require(stat.S_ISREG(os.fstat(executable.fileno()).st_mode), "regular verifier required")
-        require(hashlib.file_digest(executable,"sha256").hexdigest()==binary_sha256,
-                "untrusted verifier digest")
-        # Linux can execute the same open file even if the path is replaced.
-        options = {}
-        if sys.platform.startswith("linux"):
-            binary = Path("/proc/self/fd")/str(executable.fileno())
-            options["pass_fds"] = (executable.fileno(),)
+    image = bounded_file(binary, 64*1024*1024)
+    require(digest(image)==binary_sha256, "untrusted verifier digest")
+    # Only use the checked bytes. The caller's path may change at any time.
+    with tempfile.TemporaryDirectory() as d:
+        program = Path(d).resolve() / ("verifier.exe" if os.name=="nt" else "verifier")
+        with program.open("xb") as dest:
+            require(dest.write(image)==len(image), "incomplete verifier copy")
+        program.chmod(0o500)
         def write(name,content):
             path = Path(d)/name
             path.write_bytes(content)
             return path
-        result = subprocess.run([binary,"--run",write("q.ptah",b"ptah 1\nretain pinned\nemit pinned\n"),
+        result = subprocess.run([program,"--run",write("q.ptah",b"ptah 1\nretain pinned\nemit pinned\n"),
             write("empty",b""),"--retain",write("baseline",baseline),
-            write("observed",checkpoint(identity,2)),"2","same"],capture_output=True,timeout=15,**options)
+            write("observed",checkpoint(identity,2)),"2","same"],capture_output=True,timeout=15)
         require(result.returncode==0,"checkpoint withheld")
         row = json.loads(result.stdout)
         require(row["claim"]=="pinned" and row["verdict"]=="verified"
@@ -169,8 +176,8 @@ def main():
         sys.stdout.buffer.write(data)
     else:
         require(a.baseline and a.binary and a.binary_sha256 and a.seal and a.literal,"missing host arguments")
-        require(a.baseline.stat().st_size<=65536,"baseline too large")
-        print(json.dumps(verified_search(a.binary,a.binary_sha256,a.baseline.read_bytes(),a.seal,
+        baseline = bounded_file(a.baseline, 65536)
+        print(json.dumps(verified_search(a.binary,a.binary_sha256,baseline,a.seal,
                                          identity,streams,a.literal)))
 
 

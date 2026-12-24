@@ -46,10 +46,10 @@ supply that trusted seal. Generating a fresh reference from a candidate
 at search time defeats the purpose of the comparison.
 
 Independently pin the binary SHA-256 from the reviewed installation in
-`ptah_sha256`. Keep the binary and its dependencies immutable during the
-run. Linux uses the open file via /proc/self/fd. Other hosts must also
-prevent path replacement. The digest check does not cover host libraries
-or ripgrep. CRLF and LF terminators are removed only in displayed matches.
+`ptah_sha256`. Use a standalone executable up to 64 MiB and a baseline up
+to 64 KiB. Only a private copy of the digest-checked bytes runs. The host
+must supply a trusted temporary directory that permits execution. Keep
+the loader, libraries and ripgrep trusted separately. CRLF and LF terminators are removed only in displayed matches.
 
     python3 -I tools/ptah_find.py find "$rev" README.md --binary "$ptah" \
         --binary-sha256 "$ptah_sha256" --baseline baseline.cp --seal "$trusted_seal" --literal 'checkpoint'

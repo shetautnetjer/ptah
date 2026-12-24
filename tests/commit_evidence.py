@@ -84,9 +84,10 @@ class Search(unittest.TestCase):
         def git(*args):
             return subprocess.check_output(["git","-C",t.name,*args],text=True).strip()
         git("init","-q")
+        git("config","core.autocrlf","false")
         for name,content in [("a.md","pinned\r\n"),("b.json",'{"str":"pinned"}\n'),
                              ("c.jsonl",'{"first":"one"}\n{"second":"pinned"}\n')]:
-            (self.dir/name).write_text(content)
+            (self.dir/name).write_bytes(content.encode())
         (self.dir/"sym").symlink_to("a.md")
         self.db = self.dir/"items.sqlite"
         con = sqlite3.connect(self.db)
@@ -122,6 +123,25 @@ class Search(unittest.TestCase):
         streams[0] = ("a.md",b"changed")
         with self.assertRaises(ValueError):
             finder.verified_search(EXE,self.pin,base,finder.digest(base),identity,streams,"pinned")
+
+    def test_limits_and_verifier_replacement(self):
+        path = self.dir/"data"
+        path.write_bytes(b"a"*65536)
+        self.assertEqual(len(finder.bounded_file(path,65536)),65536)
+        path.write_bytes(b"a"*65537)
+        with self.assertRaises(ValueError):
+            finder.bounded_file(path,65536)
+        identity,streams = self.capture(self.paths)
+        base = finder.checkpoint(identity,1)
+        path.write_bytes(EXE.read_bytes())
+        def inspect(args,**kwargs):
+            path.write_bytes(b"replacement")
+            self.assertNotEqual(args[0],path)
+            self.assertEqual(finder.digest(args[0].read_bytes()),self.pin)
+            raise RuntimeError("verified copy inspected")
+        with patch.object(finder.subprocess,"run",side_effect=inspect):
+            with self.assertRaisesRegex(RuntimeError,"verified copy inspected"):
+                finder.verified_search(path,self.pin,base,finder.digest(base),identity,streams,"pinned")
 
     def test_sql(self):
         data = self.db.read_bytes()
