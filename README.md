@@ -58,3 +58,7 @@ select tests through the C++ library or optional libgit2 CLI.
 
 [PTAH-22 discovery](docs/discovery.md) records native caller reads and
 uses compiler inputs and per-test LLVM coverage to prioritize CTest reruns.
+
+[PTAH-23 runtime dependency benchmark](benchmarks/dynamic/README.md)
+compares native selection, observed file reads, full fallback and full
+replay on three pinned C projects.
