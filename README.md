@@ -86,3 +86,6 @@ absent state on one side and a version digest on the other. That transition
 is refuted. Both outcomes withhold a receipt and require investigation.
 
 For C++ hosts coordinating agent worktrees, see [pinned workspace indexes](docs/workspace.md).
+
+See [persistent search and deterministic simulation](docs/persistence.md)
+for the optional SQLite-backed host library and bounded schedule explorer.

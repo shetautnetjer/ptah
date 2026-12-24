@@ -66,3 +66,7 @@ PTAH-25 uses an exact inventory for watch and a distinct receipt domain. Retenti
 ## PTAH-27 · Workspace search
 
 Use an optional C++ host library over LiteralIndex. Pin immutable views by repository and worktree. Compare exact view tokens on updates. Filesystem capture and merge checks stay with the caller. No language syntax change.
+
+## PTAH-28
+
+Keep SQLite optional and outside the verifier core. Reject stale generations and reuse. Treat incomplete exploration as an error.
