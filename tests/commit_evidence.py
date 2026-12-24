@@ -84,7 +84,7 @@ class Search(unittest.TestCase):
         def git(*args):
             return subprocess.check_output(["git","-C",t.name,*args],text=True).strip()
         git("init","-q")
-        for name,content in [("a.md","pinned\n"),("b.json",'{"str":"pinned"}\n'),
+        for name,content in [("a.md","pinned\r\n"),("b.json",'{"str":"pinned"}\n'),
                              ("c.jsonl",'{"first":"one"}\n{"second":"pinned"}\n')]:
             (self.dir/name).write_text(content)
         (self.dir/"sym").symlink_to("a.md")
@@ -97,6 +97,7 @@ class Search(unittest.TestCase):
             "-c","commit.gpgSign=false","-c","core.hooksPath=/dev/null","commit","-qm","fixture")
         self.sha = git("rev-parse","HEAD")
         (self.dir/"a.md").write_text("uncommitted")
+        self.pin = finder.digest(EXE.read_bytes())
         self.paths = ["a.md","b.json","c.jsonl"]
 
     def capture(self,paths,table=None):
@@ -111,12 +112,16 @@ class Search(unittest.TestCase):
         identity,streams = self.capture(self.paths)
         base = finder.checkpoint(identity,1)
         with self.assertRaises(ValueError):
-            finder.verified_search(EXE,base,"bad",identity,streams,"pinned")
+            finder.verified_search(EXE,self.pin,base,"bad",identity,streams,"pinned")
         with self.assertRaises(ValueError):
-            finder.verified_search(EXE,base,finder.digest(base),dict(identity,commit=BASE),streams,"pinned")
+            finder.verified_search(EXE,self.pin,base,finder.digest(base),dict(identity,commit=BASE),streams,"pinned")
+        with patch.object(finder.subprocess,"run") as invoke:
+            with self.assertRaisesRegex(ValueError,"verifier digest"):
+                finder.verified_search(EXE,"0"*64,base,finder.digest(base),identity,streams,"pinned")
+            invoke.assert_not_called()
         streams[0] = ("a.md",b"changed")
         with self.assertRaises(ValueError):
-            finder.verified_search(EXE,base,finder.digest(base),identity,streams,"pinned")
+            finder.verified_search(EXE,self.pin,base,finder.digest(base),identity,streams,"pinned")
 
     def test_sql(self):
         data = self.db.read_bytes()
@@ -135,8 +140,11 @@ class Search(unittest.TestCase):
         for paths,table,count in ((self.paths,None,3),(["items.sqlite"],"items",1)):
             identity,streams = self.capture(paths,table)
             base = finder.checkpoint(identity,1)
-            args = (EXE,base,finder.digest(base),identity,streams)
-            self.assertEqual(len(finder.verified_search(*args,"pinned")["matches"]),count)
+            args = (EXE,self.pin,base,finder.digest(base),identity,streams)
+            matches = finder.verified_search(*args,"pinned")["matches"]
+            self.assertEqual(len(matches),count)
+            if table is None:
+                self.assertEqual(matches[0]["text"],"pinned")
             self.assertFalse(finder.verified_search(*args,"uncommitted")["matches"])
 
 

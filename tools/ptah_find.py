@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -102,21 +103,31 @@ def checkpoint(identity,epoch):
     return f"checkpoint 1 {epoch} {digest(encode(identity))}\n".encode()+records.encode()
 
 
-def verified_search(binary, baseline, seal, identity, streams, needle):
+def verified_search(binary, binary_sha256, baseline, seal, identity, streams, needle):
     require(binary.is_absolute() and digest(baseline)==seal,"untrusted checkpoint or executable")
     require(needle and len(needle)<=256 and not any(c in needle for c in "\n\r\x00"),
             "expected nonempty single-line literal")
     require(len(streams)==len(identity["entries"]) and all(
         path==entry["path"] and digest(data)==entry["stream_sha256"]
         for (path,data),entry in zip(streams,identity["entries"])),"stream drift")
-    with tempfile.TemporaryDirectory() as d:
+    require(binary.is_file(), "regular verifier required")
+    with binary.open("rb") as executable, tempfile.TemporaryDirectory() as d:
+        import os
+        require(stat.S_ISREG(os.fstat(executable.fileno()).st_mode), "regular verifier required")
+        require(hashlib.file_digest(executable,"sha256").hexdigest()==binary_sha256,
+                "untrusted verifier digest")
+        # Linux can execute the same open file even if the path is replaced.
+        options = {}
+        if sys.platform.startswith("linux"):
+            binary = Path("/proc/self/fd")/str(executable.fileno())
+            options["pass_fds"] = (executable.fileno(),)
         def write(name,content):
             path = Path(d)/name
             path.write_bytes(content)
             return path
         result = subprocess.run([binary,"--run",write("q.ptah",b"ptah 1\nretain pinned\nemit pinned\n"),
             write("empty",b""),"--retain",write("baseline",baseline),
-            write("observed",checkpoint(identity,2)),"2","same"],capture_output=True,timeout=15)
+            write("observed",checkpoint(identity,2)),"2","same"],capture_output=True,timeout=15,**options)
         require(result.returncode==0,"checkpoint withheld")
         row = json.loads(result.stdout)
         require(row["claim"]=="pinned" and row["verdict"]=="verified"
@@ -134,8 +145,8 @@ def verified_search(binary, baseline, seal, identity, streams, needle):
                 info = item["data"]
                 line = info["lines"]["text"]
                 require(needle in line,"search result mismatch")
-                matches.append(dict(path=path,line=info["line_number"],text=line.rstrip("\n")))
-    return dict(commit=identity["commit"],table=identity["table"],input_receipt=row["receipt"],
+                matches.append(dict(path=path,line=info["line_number"],text=line.removesuffix("\r\n").removesuffix("\n")))
+    return dict(binary_sha256=binary_sha256,commit=identity["commit"],table=identity["table"],input_receipt=row["receipt"],
                 query=needle,matches=matches)
 
 
@@ -146,6 +157,7 @@ def main():
     p.add_argument("paths",nargs="+")
     p.add_argument("--table")
     p.add_argument("--binary",type=Path)
+    p.add_argument("--binary-sha256")
     p.add_argument("--baseline",type=Path)
     p.add_argument("--seal")
     p.add_argument("--literal")
@@ -156,9 +168,9 @@ def main():
         print(digest(data),file=sys.stderr)
         sys.stdout.buffer.write(data)
     else:
-        require(a.baseline and a.binary and a.seal and a.literal,"missing host arguments")
+        require(a.baseline and a.binary and a.binary_sha256 and a.seal and a.literal,"missing host arguments")
         require(a.baseline.stat().st_size<=65536,"baseline too large")
-        print(json.dumps(verified_search(a.binary,a.baseline.read_bytes(),a.seal,
+        print(json.dumps(verified_search(a.binary,a.binary_sha256,a.baseline.read_bytes(),a.seal,
                                          identity,streams,a.literal)))
 
 
