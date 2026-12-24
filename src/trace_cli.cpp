@@ -2,6 +2,7 @@
 #include "adi/trace.hpp"
 #include "adi/sha256.hpp"
 #include <git2.h>
+#include <cctype>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -121,7 +122,7 @@ std::vector<Fact> parse(const std::string& path,const std::string& seal,const st
             auto& f=facts.at(ids.at(id));
             if(op=="needs") f.dependencies.push_back(arg);
             else if(op=="use"){
-                require(row>>run && run.size()<=256 && f.uses.emplace(arg,run).second,"invalid use");
+                require(std::isspace(row.peek()) && row>>run && run.size()<=256 && f.uses.emplace(arg,run).second,"invalid use");
             }else if(op=="test") require(f.tests.insert(arg).second,"duplicate test");
             else throw std::runtime_error("unknown ledger record");
         }

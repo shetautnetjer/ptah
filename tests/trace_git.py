@@ -70,7 +70,7 @@ class Trace(unittest.TestCase):
             call("impact",repo,head,moved,ledger,seal,fail=True)
             ledger.write_text(spec.replace("needs decision rule\n",""))
             call("impact",repo,base,head,ledger,seal,fail=True)
-            for row in ["needs rule decision","use fake worker run","test rule rule_unit","fact rule model"]:
+            for row in ['use rule "reader"run', "needs rule decision","use fake worker run","test rule rule_unit","fact rule model"]:
                 ledger.write_text(spec+row+"\n")
                 call("impact",repo,base,head,ledger,hashlib.sha256(ledger.read_bytes()).hexdigest(),fail=True)
 
