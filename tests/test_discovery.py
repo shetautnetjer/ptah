@@ -31,6 +31,8 @@ class Discovery(unittest.TestCase):
             self.assertEqual((root/"snapshot/file").read_text(), "original")
 
     def test_compiler_closure(self):
+        self.assertEqual(d.local("/src/tests/../ini.h", Path("/src")), "ini.h")
+        self.assertIsNone(d.local("/src/../outside.h", Path("/src")))
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             src = root/"src"

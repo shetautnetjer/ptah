@@ -52,7 +52,7 @@ def snapshot(repo, base, src):
 
 
 def local(path, src):
-    p = Path(path)
+    p = Path(os.path.normpath(path))
     if p.is_absolute() and p.is_relative_to(src):
         return p.relative_to(src).as_posix()
     return None
