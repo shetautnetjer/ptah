@@ -205,6 +205,13 @@ def version(data):
     return "absent" if data is None else "v" + digest(data)
 
 
+def scenario(repo, test, cmd, stdin, before, after, edits):
+    # Identical test names can exercise different edits and environment switches.
+    files = {p: None if v is None else digest(v) for p, v in edits.items()}
+    data = [repo, test, cmd, digest(stdin), before, after, files]
+    return digest(json.dumps(data, sort_keys=True).encode())
+
+
 def compare(out):
     out.mkdir()
     built = {r: setup(r, out) for r in PINS}
@@ -215,7 +222,7 @@ def compare(out):
         cwd = "/src/tests" if repo == "inih" else "/b"
 
         def profile(env):
-            ref = (repo, test, tuple(sorted(env.items())))
+            ref = (repo, test, tuple(cmd), stdin, tuple(sorted(env.items())))
             if ref not in cache:
                 cache[ref] = run(src, b, cmd, env, stdin, cwd)
             return cache[ref]
@@ -255,7 +262,8 @@ def compare(out):
                 assert a is not None
             state[p] = [kind, version(a), version(z)]
         rows.append(
-            dict(id=len(rows), repo=repo, test=test, states=state, baseline=baseline)
+            dict(id=len(rows), repo=repo, test=test, states=state, baseline=baseline,
+                 scenario=scenario(repo, test, cmd, stdin, before, after, edits))
         )
     save(out / "inputs.json", rows)
     return rows
@@ -272,7 +280,8 @@ def truth(out):
         ):
             continue
         row = rows[len(labels)]
-        assert (row["repo"], row["test"]) == (repo, test)
+        assert (row["id"], row["repo"], row["test"]) == (len(labels), repo, test)
+        assert row["scenario"] == scenario(repo, test, cmd, stdin, before, after, edits)
         with tempfile.TemporaryDirectory(dir=out) as tmp:
             other = Path(tmp) / "src"
             shutil.copytree(src, other, symlinks=True)

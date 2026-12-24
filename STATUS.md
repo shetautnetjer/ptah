@@ -75,3 +75,7 @@ Across 102 controlled cases the fixed rule and budget-matched Boros both
 found 51 observable changes in 81 reruns. The independent cutoff needed 97.
 Full fallback on unknown inputs brought the combined policy back to 102.
 See benchmarks/conditional/README.md for measurement and limitations.
+
+PTAH-24 review added scenario fingerprints to bind repeated test names to
+exact edits and environment inputs. CTest now requires the native conditional
+controls and checks distinct absent and empty edits.
