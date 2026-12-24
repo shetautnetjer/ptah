@@ -48,3 +48,6 @@ executes any restore and supplies fresh observations for verification.
 
 [Checkpoint language instructions and read-only Git audit](docs/language-checkpoints.md)
 cover native retention and rollback claims, format 1 and verification replay.
+
+[Commit evidence and verified-input search](docs/commit-evidence.md) describes
+read-only host tools for open pull requests, literal search and pinned SQLite snapshots.

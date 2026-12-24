@@ -30,3 +30,10 @@ Use one leading checkpoint claim with host-selected inputs. Reject outputs
 that bypass it. Preserve older programs and the native checkpoint API.
 Use separate installed processes for the SDK to avoid overlapping headers
 and symbols. The Git pilot checks evidence only and has no write path.
+
+## PTAH-20 · 2026-12-23
+Check both live refs and the test merge tree before accepting PR evidence.
+Bind an independently sealed selection of Git blobs to a Ptah receipt before
+literal search. Keep Git, SQLite and ripgrep in the host. Optional Boros
+ranking cannot skip deterministic checks. Revert these tools independently
+of the language if the host assumptions change.

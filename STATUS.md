@@ -40,3 +40,10 @@ Owner Aya for Khamani. Separate installed programs passed the bridge tests,
 including a swapped-output control. Native tests passed in the initial GCC
 build. Recheck from a clean archive with CTest and the installed bridge.
 See the README for the new protocol and limits. No release or deployment.
+
+## PTAH-20 · 2026-12-23
+Owner Aya for Khamani. An open-PR pilot exercised Ptah PR #7 and withheld
+a stale test merge. Offline controls cover scope changes, untrusted seals,
+failed checks, byte drift and typed SQLite rows. The optional Boros pilot
+tied both simple baselines. Review the independent holdout before expanding
+the experiment. No production policy is enabled. See docs/commit-evidence.md.

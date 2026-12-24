@@ -72,9 +72,9 @@ def checks(sha, branch, api=request):
     return (rid, attempt), values
 
 
-def evaluate(binary, identity, values):
+def evaluate(binary, identity, values, branches=("edge","main")):
     digest = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
-    required = {branch+"."+job for branch in ("edge", "main") for job in (*JOBS, "workflow")}
+    required = {branch+"."+job for branch in branches for job in (*JOBS, "workflow")}
     require(set(values) == required, "wrong job inventory")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
