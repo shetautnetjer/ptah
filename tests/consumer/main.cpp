@@ -1,3 +1,4 @@
+#include "adi/replay_choice.hpp"
 #include "adi/workspace.hpp"
 #include "adi/simulation.hpp"
 #ifdef TEST_PERSISTENT
@@ -26,6 +27,7 @@ int main(){
  if(!adi::ptah::trace_changes(docs,{},facts).invalidated.contains("file")) return 10;
  const adi::ptah::Checkpoint watched{1,"r1",{{"file","text s:file:absent"}}};
  const adi::ptah::Checkpoint same{2,"r1",watched.records};
+ if(adi::ptah::choose_replay(watched,{"a","b"},{{"a",same},{"b",same}},2).status!=adi::ptah::ChoiceStatus::ambiguous) return 16;
  if(adi::ptah::check_watch(watched,same,2).receipt.empty()) return 11;
  if(!adi::ptah::check_watch(watched,{2,"r1",{{"file","text s:env:absent"}}},2).receipt.empty()) return 12;
  const adi::ptah::Checkpoint base{1,"r1",{{"protected","value"}}};

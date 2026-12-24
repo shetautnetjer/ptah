@@ -89,3 +89,5 @@ For C++ hosts coordinating agent worktrees, see [pinned workspace indexes](docs/
 
 See [persistent search and deterministic simulation](docs/persistence.md)
 for the optional SQLite-backed host library and bounded schedule explorer.
+
+See [bounded replay choice](docs/replay-choice.md) for comparing candidate behavior against captured observations.
