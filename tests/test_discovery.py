@@ -1,6 +1,7 @@
 """Deterministic controls for discovery without compiling another project."""
 import importlib.util
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 
@@ -10,6 +11,25 @@ spec.loader.exec_module(d)
 
 
 class Discovery(unittest.TestCase):
+    def test_pinned_tree_ignores_local_replacement(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            def git(*args):
+                return subprocess.check_output(
+                    ["git", "-C", root, "-c", "user.name=Local",
+                     "-c", "user.email=test@example.invalid", "-c", "core.hooksPath=/dev/null",
+                     "-c", "commit.gpgSign=false", *args], text=True).strip()
+            git("init", "-q")
+            for value in ("original", "replacement"):
+                (root/"file").write_text(value)
+                git("add", "file")
+                git("commit", "-qm", value)
+            base = git("rev-parse", "HEAD~")
+            git("replace", base, "HEAD")
+            self.assertEqual(git("show", base+":file"), "replacement")
+            d.snapshot(root, base, root/"snapshot")
+            self.assertEqual((root/"snapshot/file").read_text(), "original")
+
     def test_compiler_closure(self):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)

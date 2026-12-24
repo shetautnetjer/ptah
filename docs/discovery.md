@@ -47,7 +47,7 @@ out=$(mktemp -d)/evidence
 python3 -IB tools/discover.py --repo . --execute-trusted-base "$base" --output "$out"
 ```
 
-The collector materializes committed files in a fresh temporary
+The collector ignores local Git replacement refs and materializes committed files in a fresh temporary
 directory. It compares compiler dependency files with the compilation
 database. Each compiled source needs its project headers, including
 transitive includes. Repeated translation units combine their inputs.

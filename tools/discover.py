@@ -30,7 +30,7 @@ def digest(data):
 
 def snapshot(repo, base, src):
     """Materialize small tracked blobs exactly, without checkout filters."""
-    tree = run("git", "-C", repo, "ls-tree", "-rz", base)
+    tree = run("git", "--no-replace-objects", "-C", repo, "ls-tree", "-rz", base)
     files = {}
     total = 0
     for record in tree.rstrip(b"\0").split(b"\0"):
@@ -40,7 +40,7 @@ def snapshot(repo, base, src):
         require(mode in (b"100644", b"100755") and kind == b"blob", "unsupported mode")
         require(re.fullmatch(r"[\w./+-]+", name, re.ASCII) and
                 all(s not in ("", ".", "..", ".git") for s in name.split("/")), "unsupported path")
-        data = run("git", "-C", repo, "cat-file", "blob", oid)
+        data = run("git", "--no-replace-objects", "-C", repo, "cat-file", "blob", oid)
         total += len(data)
         require(total <= 16 * 1024**2 and len(files) < 16384, "snapshot capacity")
         p = src / name
@@ -134,7 +134,7 @@ def ledger(base, edges, runs, files):
 
 def collect(repo, base, output):
     require(re.fullmatch("[0-9a-f]{40}", base), "pin trusted commit")
-    require(run("git", "-C", repo, "cat-file", "-t", base).strip() == b"commit", "commit required")
+    require(run("git", "--no-replace-objects", "-C", repo, "cat-file", "-t", base).strip() == b"commit", "commit required")
     output.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         root = Path(tmp)
