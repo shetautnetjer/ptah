@@ -1,4 +1,5 @@
 import ctypes
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -16,16 +17,20 @@ sys.path.insert(0, str(HERE.parents[1] / "tools"))
 import discover as d
 
 
+@contextmanager
 def watch(src):
     lib = ctypes.CDLL(None, use_errno=True)
     fd = lib.inotify_init1(os.O_NONBLOCK | os.O_CLOEXEC)
     assert fd >= 0
-    dirs = {}
-    for path, _, _ in os.walk(src):
-        wd = lib.inotify_add_watch(fd, os.fsencode(path), 1)
-        assert wd >= 0
-        dirs[wd] = Path(path).relative_to(src)
-    return fd, dirs
+    try:
+        dirs = {}
+        for path, _, _ in os.walk(src):
+            wd = lib.inotify_add_watch(fd, os.fsencode(path), 1)
+            assert wd >= 0
+            dirs[wd] = Path(path).relative_to(src)
+        yield fd, dirs
+    finally:
+        os.close(fd)
 
 
 def observed(fd, dirs):
@@ -85,71 +90,71 @@ def collect(repo):
         tmp = Path(tmp)
         work = tmp / "b"
         shutil.copytree(b, work, symlinks=True)
-        fd, dirs = watch(src)
-        for t in tests:
-            name = t["name"]
-            observed(fd, dirs)
-            failed, rid = runset(src, work, [name], True)
-            paths = observed(fd, dirs)
-            if failed:
-                raise RuntimeError((name, (work / "ptah.xml").read_text()[-650:]))
-            logs[name] = sorted(paths & files.keys())
-            raw = list(work.glob("*.profraw"))
-            assert raw, (name, "profiles")
-            exe = {
-                "inih": "/b/" + name,
-                "json-c": "/b/tests/" + name,
-                "jansson": t["command"][0],
-            }[repo]
-            sp.run(
-                box(
-                    src,
-                    work,
-                    "llvm-profdata",
-                    "merge",
-                    "-sparse",
-                    *["/b/" + p.name for p in raw],
-                    "-o",
-                    "/b/all.profdata",
-                ),
-                check=True,
-                timeout=20,
-            )
-            output = json.loads(
-                sp.check_output(
+        with watch(src) as (fd, dirs):
+            for t in tests:
+                name = t["name"]
+                observed(fd, dirs)
+                failed, rid = runset(src, work, [name], True)
+                paths = observed(fd, dirs)
+                if failed:
+                    raise RuntimeError((name, (work / "ptah.xml").read_text()[-650:]))
+                logs[name] = sorted(paths & files.keys())
+                raw = list(work.glob("*.profraw"))
+                assert raw, (name, "profiles")
+                exe = {
+                    "inih": "/b/" + name,
+                    "json-c": "/b/tests/" + name,
+                    "jansson": t["command"][0],
+                }[repo]
+                sp.run(
                     box(
                         src,
                         work,
-                        "llvm-cov",
-                        "export",
-                        "--summary-only",
-                        "-instr-profile",
+                        "llvm-profdata",
+                        "merge",
+                        "-sparse",
+                        *["/b/" + p.name for p in raw],
+                        "-o",
                         "/b/all.profdata",
-                        exe,
                     ),
+                    check=True,
                     timeout=20,
                 )
-            )
-            lines = {
-                x["filename"][5:]: x["summary"]["lines"]["covered"]
-                for x in output["data"][0]["files"]
-                if x["filename"].startswith("/src/")
-                and x["summary"]["lines"]["covered"]
-            }
-            assert lines, name
-            for p in raw:
-                p.unlink()
-            records[name] = {
-                "lines": lines,
-                "result_sha256": rid,
-                "command_inputs": [
-                    p[5:]
-                    for p in t["command"]
-                    if p.startswith("/src/") and p[5:] in files
-                ],
-            }
-            (root / (name + ".xml")).write_bytes((work / "ptah.xml").read_bytes())
-        os.close(fd)
+                output = json.loads(
+                    sp.check_output(
+                        box(
+                            src,
+                            work,
+                            "llvm-cov",
+                            "export",
+                            "--summary-only",
+                            "-instr-profile",
+                            "/b/all.profdata",
+                            exe,
+                        ),
+                        timeout=20,
+                    )
+                )
+                lines = {
+                    x["filename"][5:]: x["summary"]["lines"]["covered"]
+                    for x in output["data"][0]["files"]
+                    if x["filename"].startswith("/src/")
+                    and x["summary"]["lines"]["covered"]
+                }
+                assert lines, name
+                for p in raw:
+                    p.unlink()
+                records[name] = {
+                    "lines": lines,
+                    "result_sha256": rid,
+                    "command_inputs": [
+                        p[5:]
+                        for p in t["command"]
+                        if p.startswith("/src/") and p[5:] in files
+                    ],
+                }
+                (root / (name + ".xml")).write_bytes((work / "ptah.xml").read_bytes())
+
     assert len(records) == len(tests)
     (root / "reads.json").write_text(json.dumps(logs, sort_keys=True))
     (root / "coverage.json").write_text(json.dumps(records, sort_keys=True))
