@@ -32,3 +32,7 @@ JUnit reports, host identities and local traces outside the source tree.
 PTAH-23 downloads three pinned upstream releases for local testing only.
 The harness and synthetic cases are original. Upstream source, binaries,
 JUnit results and runtime traces stay outside this repository.
+
+PTAH-24 uses the PTAH-23 pinned source and local build inputs. Relinked
+test binaries, decision weights, run logs and checkpoint receipts stay
+private. The source tree contains the adapter and controlled fixtures.

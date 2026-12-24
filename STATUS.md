@@ -68,3 +68,10 @@ On 15 controlled changes across Jansson, json-c and inih, positive
 reads missed all 14 failures due to two previously absent files.
 Fallback covered all 49 failures with 537 of 1265 test executions.
 See benchmarks/dynamic/README.md for scope, controls and timing.
+
+## PTAH-24 · Local pilot
+PTAH-23 merged through edge in #11 at 26b0d78. Owner Aya for Khamani.
+Across 102 controlled cases the fixed rule and budget-matched Boros both
+found 51 observable changes in 81 reruns. The independent cutoff needed 97.
+Full fallback on unknown inputs brought the combined policy back to 102.
+See benchmarks/conditional/README.md for measurement and limitations.

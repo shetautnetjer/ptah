@@ -55,3 +55,8 @@ Treat observed accesses as advisory. Require broad replay on unmapped
 changes. Restrict this comparison to fixed builds and runtime inputs.
 Future trials should measure failed file lookups and conditionally
 inactive dependencies. No permission to narrow mandatory CI.
+
+## PTAH-24
+Record explicit absence separately from an unknown dependency. Capture
+only scoped, synthetic test inputs. Distinguish output changes from bugs.
+Keep deterministic guards and full CI. No learned override or promotion.
