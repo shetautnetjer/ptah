@@ -36,6 +36,8 @@ class PersistentIndex {
     };
 public:
     explicit PersistentIndex(const std::string& path){
+        if(path.empty() || path.find('\0')!=std::string::npos)
+            throw std::invalid_argument("invalid database path");
         try {
             if(sqlite3_open(path.c_str(),&db)!=SQLITE_OK)throw std::runtime_error("open failed");
             sqlite3_busy_timeout(db,3000);

@@ -1,4 +1,8 @@
 #include "adi/workspace.hpp"
+#include "adi/simulation.hpp"
+#ifdef TEST_PERSISTENT
+#include "adi/persistent.hpp"
+#endif
 #include "adi/trace.hpp"
 #include "adi/checkpoint.hpp"
 #include "adi/inventory.hpp"
@@ -7,6 +11,13 @@
 #include <vector>
 int main(){
  const adi::ptah::Documents docs{{"doc",{"a needle"}}};
+ int orders=0;
+ if(!adi::ptah::simulate({1,1},2,[&](const auto&){ ++orders; return true; }) || orders!=2) return 14;
+#ifdef TEST_PERSISTENT
+ adi::ptah::PersistentIndex db(":memory:");
+ if(!db.replace({"sample","main"},"","r1",docs) ||
+    db.find({"sample","main"},"r1","needle").size()!=1) return 15;
+#endif
  adi::ptah::WorkspaceIndex work;
  auto pinned=work.publish({"sample","main"},{},"r1",docs);
  if(!pinned || pinned->find("needle").matches.size()!=1) return 13;

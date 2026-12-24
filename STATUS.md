@@ -95,7 +95,7 @@ semantics only. Rerun on fresh projects before drawing general conclusions.
 
 WorkspaceIndex initially failed to compile without its header. After implementation the clean local GCC/OpenMP suite passed 18/18 and Clang ASan/UBSan passed 16/16. Extracted package consumer passed. See docs/workspace.md for bounds and reproduction. Persistent capture, indexing services and integration with live agents remain host work.
 
-## PTAH-28 · Local candidate
+## PTAH-28 · Optional host libraries
 
 Persistent text search and bounded schedule replay passed local GCC/OpenMP
 19/19 and Clang ASan/UBSan 17/17 including two SQLite connections and

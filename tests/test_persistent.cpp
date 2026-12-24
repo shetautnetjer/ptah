@@ -9,6 +9,12 @@ int main(){
     auto dir=std::filesystem::temp_directory_path()/("ptah-test-"+std::to_string(std::random_device{}()));
     require(std::filesystem::create_directory(dir));
     auto path=(dir/"state.db").string();
+    for(const auto& invalid : {std::string{},path+std::string("\0other",6)}){
+        bool rejected=false;
+        try{PersistentIndex invalid_db(invalid);}
+        catch(const std::invalid_argument&){rejected=true;}
+        require(rejected && !std::filesystem::exists(path));
+    }
     WorkspaceKey k{"repo","A"}, b{"repo","B"};
     Documents d{{"a",{"first\nneedle and \"q\"\né"}}};
     {

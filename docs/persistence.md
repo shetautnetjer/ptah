@@ -36,5 +36,5 @@ the schedule budget throws. Bounds are 64 actors and 256 total steps.
 This explores explicit calls. Internal thread interleavings and external
 nondeterminism remain outside the model.
 
-With SQLite3 development files installed, run
-`cmake -S . -B build && cmake --build build --target test_persistent && ctest --test-dir build -R ptah_persistent --no-tests=error`.
+CI requires SQLite3 and checks test discovery. With SQLite3 development files installed, run
+`cmake -S . -B build -DPTAH_REQUIRE_SQLITE=ON && cmake --build build --target test_persistent && ctest --test-dir build -R ptah_persistent --no-tests=error`.
