@@ -19,3 +19,8 @@ only for retention. Require an exact registry and exact membership after a
 rollback. Both cases require a fresh epoch and return a receipt only on
 success. The host owns baseline selection, authority, isolation and actual
 restoration. No change to the Cognitive SDK adapter or release version.
+
+Review of PR #6 identified unplanned registry replacement as a risk even
+when all protected outputs match. Default retention to the original registry.
+For a planned upgrade require an independent target pin from the host.
+Rollback always requires the original identity.

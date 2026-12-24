@@ -31,3 +31,6 @@ a changed reference, a substituted record, a stale epoch and registry residue.
 Review the hosted checks on the current PR head. Future work includes host
 integration and collection of independently authenticated observations.
 No release or production switch.
+
+PR #6 review follow-up adds tests for default registry enforcement, empty
+or incorrect pins and explicit upgrades through the installed interface.

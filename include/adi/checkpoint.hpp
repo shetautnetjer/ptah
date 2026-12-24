@@ -12,9 +12,14 @@ struct Checkpoint {
     Records records;
 };
 
-// Additions and a new registry are allowed. Every protected ID must still match.
+// Additions are allowed. The registry must match the baseline by default.
 [[nodiscard]] Finding check_retention(const Checkpoint& baseline, const Checkpoint& candidate,
                                       std::uint64_t current_epoch);
+
+// For an upgrade the host must independently pin the intended registry.
+[[nodiscard]] Finding check_retention(const Checkpoint& baseline, const Checkpoint& candidate,
+                                      std::uint64_t current_epoch,
+                                      const std::string& expected_registry);
 
 // After the host has restored the registry, require an exact replay in a new epoch.
 // Neither function mutates state. Only a verified result has a receipt.

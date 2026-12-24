@@ -23,9 +23,17 @@ static void different(const std::string& a, const std::string& b) {
 int main() {
     // Synthetic AYA-EVOLVE shapes. Retain each hold and each output by identity.
     const Checkpoint base{1, "original", {{"case-A/hold","true"}, {"case-B/value","blue"}}};
-    Checkpoint next{2, "expanded", base.records};
+    Checkpoint next{2, "original", base.records};
     next.records.emplace_back("case-C/value", "extra");
     const auto kept = verified(check_retention(base, next, 2));
+    auto upgraded = next;
+    upgraded.registry = "expanded";
+    blocked(check_retention(base, upgraded, 2), Verdict::refuted, "registry_mismatch");
+    blocked(check_retention(base, upgraded, 2, "other"), Verdict::refuted, "registry_mismatch");
+    blocked(check_retention(base, upgraded, 2, ""), Verdict::deferred, "invalid_checkpoint");
+    different(kept, verified(check_retention(base, upgraded, 2, "expanded")));
+    upgraded.records[0].second = "false";
+    blocked(check_retention(base, upgraded, 2, "expanded"), Verdict::refuted, "behavior_changed");
     auto bad = next;
     bad.records[0].second = "false";
     blocked(check_retention(base, bad, 2), Verdict::refuted, "behavior_changed");

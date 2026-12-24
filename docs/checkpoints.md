@@ -34,7 +34,7 @@ int main() {
     const Checkpoint prior{1, "registry-A", {{"case-7/held", "true"}}};
     const Checkpoint trial{2, "registry-B", {
         {"case-7/held", "true"}, {"case-9/output", "blue"}}};
-    const auto kept = check_retention(prior, trial, 2);
+    const auto kept = check_retention(prior, trial, 2, "registry-B");
     if (kept.verdict != Verdict::verified) return 1;
 
     // Fresh observations after an external restore.
@@ -46,6 +46,10 @@ int main() {
 
 For retention, supply the protected baseline and the observed candidate.
 Each pinned ID must still have identical bytes. Additions are permitted.
+The three-argument form requires the original registry identity. To verify
+a planned upgrade, supply an independently pinned target identity as the
+fourth argument. Never read this pin from the candidate itself. The accepted
+registry identity is bound into the receipt.
 For rollback, supply the complete original checkpoint and the post-restore
 observations. The registry identity and full record set must match.
 In both cases the host independently supplies the current epoch. Retention
@@ -64,7 +68,7 @@ identities and all records including additions.
 |---|---|
 | Valid match | Verified with receipt |
 | Stale epoch, duplicate, malformed or missing record | Deferred, empty receipt |
-| Changed protected value, wrong restored registry or extra restored ID | Refuted, empty receipt |
+| Changed protected value, wrong registry or extra restored ID | Refuted, empty receipt |
 
 ## Boundary
 

@@ -33,15 +33,16 @@ void bind_state(Sha256& hash, const Checkpoint& state, const Index& items) {
 }
 
 Finding compare(const Checkpoint& baseline, const Checkpoint& replay,
-                std::optional<std::uint64_t> trial, std::uint64_t current) {
+                std::optional<std::uint64_t> trial, std::uint64_t current,
+                const std::string& expected_registry) {
     if (!baseline.epoch || baseline.epoch >= current || replay.epoch != current ||
         (trial && (*trial <= baseline.epoch || *trial >= current))) {
         return {Verdict::deferred, "stale_checkpoint", {}};
     }
     Index pinned, observed;
-    if (!index_records(baseline, pinned) || !index_records(replay, observed))
+    if (expected_registry.empty() || !index_records(baseline, pinned) || !index_records(replay, observed))
         return {Verdict::deferred, "invalid_checkpoint", {}};
-    if (trial && baseline.registry != replay.registry)
+    if (expected_registry != replay.registry)
         return {Verdict::refuted, "registry_mismatch", {}};
     for (const auto& [id, expected] : pinned) {
         const auto found = observed.find(id);
@@ -62,11 +63,16 @@ Finding compare(const Checkpoint& baseline, const Checkpoint& replay,
 
 Finding check_retention(const Checkpoint& baseline, const Checkpoint& candidate,
                         std::uint64_t current_epoch) {
-    return compare(baseline, candidate, std::nullopt, current_epoch);
+    return check_retention(baseline, candidate, current_epoch, baseline.registry);
+}
+
+Finding check_retention(const Checkpoint& baseline, const Checkpoint& candidate,
+                        std::uint64_t current_epoch, const std::string& expected_registry) {
+    return compare(baseline, candidate, std::nullopt, current_epoch, expected_registry);
 }
 
 Finding check_rollback(const Checkpoint& baseline, const Checkpoint& restored,
                        std::uint64_t trial_epoch, std::uint64_t current_epoch) {
-    return compare(baseline, restored, trial_epoch, current_epoch);
+    return compare(baseline, restored, trial_epoch, current_epoch, baseline.registry);
 }
 } // namespace adi::ptah
