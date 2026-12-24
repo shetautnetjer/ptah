@@ -150,4 +150,52 @@ Impact trace_changes(const Documents& base,const Documents& next,const std::vect
         if(!base.contains(path)) out.unmapped.insert(path);
     return out;
 }
+
+FactJournal::FactJournal(Documents baseline):baseline_(std::move(baseline)){
+    if(baseline_.empty() || baseline_.size()>4096 || baseline_.contains(""))
+        throw std::invalid_argument("invalid journal baseline");
+    for(const auto& [path,doc]:baseline_){
+        const auto id="file:"+path;
+        positions_.emplace(id,facts_.size());
+        facts_.push_back({id,path,{},{},{}});
+    }
+}
+
+void FactJournal::begin(std::string consumer,std::string run,std::string test){
+    active_=false;
+    if(consumer.empty() || run.empty() || !seen_.emplace(consumer,run).second)
+        throw std::invalid_argument("invalid or reused invocation");
+    current_={std::move(consumer),std::move(run)};
+    test_=std::move(test);
+    reads_.clear();
+    active_=true;
+}
+
+std::string FactJournal::read(const std::string& id){
+    if(!active_) throw std::invalid_argument("start a run first");
+    if(!positions_.contains(id)){
+        active_=false; // never derive from an incomplete set of inputs
+        throw std::invalid_argument("unknown fact");
+    }
+    auto& fact=facts_.at(positions_.at(id));
+    reads_.insert(id);
+    fact.uses.insert(current_);
+    if(!test_.empty()) fact.tests.insert(test_);
+    return fact.path.empty()?outputs_.at(id):baseline_.at(fact.path).bytes;
+}
+
+void FactJournal::derive(const std::string& name,std::string value){
+    const auto id="derived:"+name;
+    if(!active_ || name.empty() || reads_.empty() || positions_.contains(id))
+        throw std::invalid_argument("invalid derivation");
+    if(facts_.size()>=4096) throw std::length_error("journal full");
+    active_=false;
+    positions_.emplace(id,facts_.size());
+    outputs_.emplace(id,std::move(value));
+    facts_.push_back({id,"",{reads_.begin(),reads_.end()},{},{}});
+}
+
+Impact FactJournal::impact(const Documents& candidate) const {
+    return trace_changes(baseline_,candidate,facts_);
+}
 } // namespace adi::ptah

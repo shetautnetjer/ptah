@@ -44,3 +44,8 @@ libgit2 for immutable tree reads. Reuse VerificationPlan for invalidation.
 Pin the reviewed ledger independently of the candidate. Report consumers
 from recorded usage only. Changed evidence triggers rechecking.
 Coverage gaps require investigation. No automatic test skipping or execution.
+
+## PTAH-22
+Keep compiler prerequisites separate from positive execution counts and
+host-identified reads. Unobserved consumers remain unknown. Retain every
+mandatory test. The analysis tool runs only an explicitly trusted baseline.
