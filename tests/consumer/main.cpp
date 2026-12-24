@@ -1,9 +1,14 @@
+#include "adi/trace.hpp"
 #include "adi/checkpoint.hpp"
 #include "adi/inventory.hpp"
 #include "adi/ptah.hpp"
 #include "adi/parallel.hpp"
 #include <vector>
 int main(){
+ const adi::ptah::Documents docs{{"doc",{"a needle"}}};
+ if(adi::ptah::LiteralIndex(docs).find("needle").size()!=1) return 9;
+ const std::vector<adi::ptah::Fact> facts{{"file","doc",{},{},{}}};
+ if(!adi::ptah::trace_changes(docs,{},facts).invalidated.contains("file")) return 10;
  const adi::ptah::Checkpoint base{1,"r1",{{"protected","value"}}};
  const adi::ptah::Checkpoint replay{3,"r1",base.records};
  if(adi::ptah::check_retention(base,replay,3).receipt.empty()) return 5;

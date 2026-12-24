@@ -19,3 +19,7 @@ PTAH-20 extends the read-only PTAH-19 pilot. Repository history supplies
 commit identities and path references for an optional offline experiment.
 Only source and synthetic controls are included. The host supplies trusted
 pins and authenticated access to GitHub. No model checkpoints are packaged.
+
+PTAH-21 uses two historical Ptah revisions and a synthetic example consumer.
+No private use ledger is distributed. The native tests create a local
+temporary Git repository and never contact a remote.

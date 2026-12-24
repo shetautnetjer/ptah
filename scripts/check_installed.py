@@ -13,3 +13,8 @@ for name,rc,verdict,value in [("current.snapshot",0,"verified",18),("stale.snaps
     data=json.loads(r.stdout)
     if data["verdict"]!=verdict or data["value"]!=value: raise SystemExit(f"incorrect example release {name}: {data}")
 print("Installed contract fixture: current 18, stale null")
+trace=prefix/"bin/ptah-trace"
+if "--git-trace" in sys.argv[2:] and not trace.is_file():
+    raise SystemExit(f"missing installed trace binary: {trace}")
+if trace.is_file():
+    subprocess.run([sys.executable,"-I",str(root/"tests"/"trace_git.py"),str(trace)],check=True)

@@ -47,3 +47,10 @@ a stale test merge. Offline controls cover scope changes, untrusted seals,
 failed checks, byte drift and typed SQLite rows. The optional Boros pilot
 tied both simple baselines. Review the independent holdout before expanding
 the experiment. No production policy is enabled. See docs/commit-evidence.md.
+
+## PTAH-21 · Integration candidate · 2026-12-23
+Owner Aya for Khamani. GCC/OpenMP passed all 14 tests with Git trace
+required. Ten queries matched Git literal search on a real review change.
+Three changed files affected five of six registered facts. The selected
+CTest target passed. The fixture is small and the mappings are explicit.
+Review coverage before relying on a subset. See docs/native-trace.md.

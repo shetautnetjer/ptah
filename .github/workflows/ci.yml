@@ -24,13 +24,15 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Build with GCC and require OpenMP
+      - name: Install Git trace build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgit2-dev pkg-config
+      - name: Build with GCC and require OpenMP and Git trace
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_OPENMP=ON
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_OPENMP=ON -DPTAH_REQUIRE_GIT_TRACE=ON
           cmake --build build --parallel 2
       - name: Exercise every required native test
         run: |
-          python3 -I scripts/check_tests.py build --openmp
+          python3 -I scripts/check_tests.py build --openmp --git-trace
           ctest --test-dir build --output-on-failure --no-tests=error
   clang:
     name: clang-sanitizers
@@ -59,11 +61,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Install Git trace build dependencies
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgit2-dev pkg-config
       - name: Build and package the tested release candidate
         run: |
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_OPENMP=ON
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_OPENMP=ON -DPTAH_REQUIRE_GIT_TRACE=ON
           cmake --build build --parallel 2
-          python3 -I scripts/check_tests.py build --openmp
+          python3 -I scripts/check_tests.py build --openmp --git-trace
           ctest --test-dir build --output-on-failure --no-tests=error
           cpack --config build/CPackConfig.cmake -B dist
           cd dist
@@ -78,7 +82,7 @@ jobs:
           mapfile -t dirs < <(find "$PWD/dist/extracted" -mindepth 1 -maxdepth 1 -type d)
           [[ ${#dirs[@]} == 1 ]]
           prefix="${dirs[0]}"
-          python3 -I scripts/check_installed.py "$prefix"
+          python3 -I scripts/check_installed.py "$prefix" --git-trace
           cmake -S tests/consumer -B consumer-build -DCMAKE_PREFIX_PATH="$prefix"
           cmake --build consumer-build --parallel 2
           ./consumer-build/consumer
