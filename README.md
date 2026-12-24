@@ -62,3 +62,7 @@ uses compiler inputs and per-test LLVM coverage to prioritize CTest reruns.
 [PTAH-23 runtime dependency benchmark](benchmarks/dynamic/README.md)
 compares native selection, observed file reads, full fallback and full
 replay on three pinned C projects.
+
+[PTAH-24 conditional dependencies](benchmarks/conditional/README.md)
+tests failed file lookups, environment switches and the value of deeper
+investigation with a checkpointed Boros policy in shadow evaluation.
