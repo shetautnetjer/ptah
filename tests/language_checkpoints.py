@@ -48,6 +48,27 @@ class TestGuards(unittest.TestCase):
         return self.run_cli(["--run", "p", "snapshot", *extra, mode, "base", "next",
                              str(current), target], code)
 
+    def test_watch(self):
+        program = "ptah 1\nwatch stable\nemit stable\n"
+        item = "record config text s:file:absent\nrecord flag text s:env:v" + A + "\n"
+        self.put("base", "checkpoint 1 1 "+A+"\n"+item)
+        def run(body, code=2, **kwargs):
+            return self.exercise(program, body, mode="--watch", code=code, **kwargs)
+        watched = run(item, 0)
+        self.assertNotEqual(watched["receipt"], self.exercise(body=item)["receipt"])
+        for body in (item.replace("absent", "v"+B), item.replace("env:v"+A, "env:absent"),
+                     item.replace("env:", "file:"), item.replace(A,B)):
+            self.assertEqual(run(body)["verdict"], "refuted")
+        for body in (item.replace("absent", "unknown"), item.splitlines()[0]+"\n",
+                     item+ADD, item.replace(A, "abc"), item+item):
+            self.assertEqual(run(body)["verdict"], "deferred")
+        run(item, current=3)
+        run(item, code=1, target=A)
+        self.exercise(program, item, code=1)
+        self.exercise("ptah 1\nwatch g\nverify x = 1 == 1\nemit x\n",item,code=1)
+        self.put("base", "checkpoint 1 1 "+A+"\n"+ITEM)
+        run(ITEM)
+
     def test_retention(self):
         normal = self.exercise()
         self.assertNotEqual(normal["receipt"], self.exercise(body=ITEM+ADD)["receipt"])

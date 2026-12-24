@@ -34,7 +34,7 @@ void bind_state(Sha256& hash, const Checkpoint& state, const Index& items) {
 
 Finding compare(const Checkpoint& baseline, const Checkpoint& replay,
                 std::optional<std::uint64_t> trial, std::uint64_t current,
-                const std::string& expected_registry) {
+                const std::string& expected_registry, bool watch = false) {
     if (!baseline.epoch || baseline.epoch >= current || replay.epoch != current ||
         (trial && (*trial <= baseline.epoch || *trial >= current))) {
         return {Verdict::deferred, "stale_checkpoint", {}};
@@ -42,6 +42,22 @@ Finding compare(const Checkpoint& baseline, const Checkpoint& replay,
     Index pinned, observed;
     if (expected_registry.empty() || !index_records(baseline, pinned) || !index_records(replay, observed))
         return {Verdict::deferred, "invalid_checkpoint", {}};
+    if (watch) {
+        auto valid = [](const Index& records) {
+            for (const auto& entry : records) {
+                auto state = entry.second;
+                if (state.starts_with("text s:file:")) state.remove_prefix(12);
+                else if (state.starts_with("text s:env:")) state.remove_prefix(11);
+                else return false;
+                if (state != "absent" && (state.size() != 65 || state[0] != 'v' ||
+                    state.find_first_not_of("0123456789abcdef", 1) != std::string_view::npos))
+                    return false;
+            }
+            return true;
+        };
+        if (pinned.size() != observed.size() || !valid(pinned) || !valid(observed))
+            return {Verdict::deferred, "incomplete_watch", {}};
+    }
     if (expected_registry != replay.registry)
         return {Verdict::refuted, "registry_mismatch", {}};
     for (const auto& [id, expected] : pinned) {
@@ -53,13 +69,18 @@ Finding compare(const Checkpoint& baseline, const Checkpoint& replay,
         return {Verdict::refuted, "unexpected_record", {}};
 
     Sha256 hash;
-    append(hash, trial ? "ptah/rollback/v1" : "ptah/retention/v1");
+    append(hash, watch ? "ptah/watch/v1" : trial ? "ptah/rollback/v1" : "ptah/retention/v1");
     if (trial) append(hash, std::to_string(*trial));
     bind_state(hash, baseline, pinned);
     bind_state(hash, replay, observed);
-    return {Verdict::verified, trial ? "restored" : "retained", hash.hex_digest()};
+    return {Verdict::verified, watch ? "unchanged" : trial ? "restored" : "retained", hash.hex_digest()};
 }
 } // namespace
+
+Finding check_watch(const Checkpoint& baseline, const Checkpoint& replay,
+                    std::uint64_t current_epoch) {
+    return compare(baseline, replay, std::nullopt, current_epoch, baseline.registry, true);
+}
 
 Finding check_retention(const Checkpoint& baseline, const Checkpoint& candidate,
                         std::uint64_t current_epoch) {

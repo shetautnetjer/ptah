@@ -36,3 +36,5 @@ JUnit results and runtime traces stay outside this repository.
 PTAH-24 uses the PTAH-23 pinned source and local build inputs. Relinked
 test binaries, decision weights, run logs and checkpoint receipts stay
 private. The source tree contains the adapter and controlled fixtures.
+
+PTAH-25 promotes observed file and environment state comparison from the conditional pilot. No learned decisions in the verifier.

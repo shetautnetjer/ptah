@@ -60,3 +60,5 @@ inactive dependencies. No permission to narrow mandatory CI.
 Record explicit absence separately from an unknown dependency. Capture
 only scoped, synthetic test inputs. Distinguish output changes from bugs.
 Keep deterministic guards and full CI. No learned override or promotion.
+
+PTAH-25 uses an exact inventory for watch and a distinct receipt domain. Retention still permits additions.

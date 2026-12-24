@@ -79,3 +79,14 @@ See benchmarks/conditional/README.md for measurement and limitations.
 PTAH-24 review added scenario fingerprints to bind repeated test names to
 exact edits and environment inputs. CTest now requires the native conditional
 controls and checks distinct absent and empty edits.
+
+## PTAH-25 candidate
+Aya for Khamani. Added watch guards and negative tests. The previous CLI rejected watch. Run CTest and the installed bridge before integration.
+
+The isolated GCC and Clang sanitizer builds passed 17 and 15 CTest cases.
+Separate installed SDK and language binaries verified the watch and restore
+controls. In the 102-case PTAH-24 replay, mapped changes prompted 81 reruns,
+including all 51 output changes. The host deferred 21 uncovered cases.
+Six cases had no monitored baseline. Replaying stored baseline observations
+at a fresh epoch verified 96 rollback comparisons. This tests comparison
+semantics only. Rerun on fresh projects before drawing general conclusions.
