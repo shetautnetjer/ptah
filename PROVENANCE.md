@@ -6,3 +6,7 @@ Initial source is a selective, non-destructive snapshot from the public [Cogniti
 - Bounded language frontend and contract tests/doc: [SDK draft #6](https://github.com/shetautnetjer/cognitive-sdk/pull/6), head [f4653661](https://github.com/shetautnetjer/cognitive-sdk/tree/f46536614e3ca285a7c58807fb5163f95c7f38ee).
 - Ordered multicore API, tests, benchmark and doc: [SDK draft #7](https://github.com/shetautnetjer/cognitive-sdk/pull/7), head [e8126dfe](https://github.com/shetautnetjer/cognitive-sdk/tree/e8126dfe955f4368edc0561353355db17ebccd10). Adapted documentation target names to Ptah::core/parallel and build library name only.
 - Packaging, consumer smoke, examples, project records and CI are standalone additions. No raw local traces, private source or model weights are published. Existing SDK draft status remains independent.
+
+PTAH-18 brings the contract 3 equality clause from the AYA-EVOLVE pilot into
+the standalone CLI. The native checkpoint API and synthetic regression tests
+cover retention and host-driven rollback. See the [published research](https://github.com/shetautnetjer/cognitive-harness-research/pull/34).

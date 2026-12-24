@@ -9,3 +9,18 @@ Use strict PR-only main with real required native/record/packaging checks and no
 2026-12-23 · Prepublication review: use a macro-neutral thread batch for the compiled core and inventory SDK; preserve explicit legacy OpenMP consumer behavior. Gate the include boundary in native CI and retain parity/exception tests. Mixed OpenMP flags across translation units using the legacy backend header remain unsupported. Keep the prior experiment checkpoints and distinguish local repair from hosted acceptance.
 
 2026-12-23 · Review finding follow-up: isolate legacy OpenMP function/template linkage across independently compiled consumers and verify both in one linked regression. Retain the macro-neutral core and shared worker implementation. External inline definitions still must not capture different per-TU facilities. Keep bool/void rejection in the common worker core rather than duplicating guards. Strengthen coverage and dependency tests without weakening prior gates.
+
+## PTAH-18 · 2026-12-23
+Use a contract 3 obligation for typed observation equality. Keep the program
+grammar and older contracts unchanged. Use a separate installed checkpoint
+header in Ptah::core to compare complete host-supplied record sets. Check
+individual identities rather than aggregate scores. Additions are permitted
+only for retention. Require an exact registry and exact membership after a
+rollback. Both cases require a fresh epoch and return a receipt only on
+success. The host owns baseline selection, authority, isolation and actual
+restoration. No change to the Cognitive SDK adapter or release version.
+
+Review of PR #6 identified unplanned registry replacement as a risk even
+when all protected outputs match. Default retention to the original registry.
+For a planned upgrade require an independent target pin from the host.
+Rollback always requires the original identity.

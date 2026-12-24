@@ -19,3 +19,18 @@ Local GCC/OpenMP 6 of 6, Clang ASan/UBSan 5 of 5, installed CLI and C++ consumer
 Prepublication follow-up: independent review found the core and inventory SDK importing a legacy header with OpenMP-dependent definitions. Kept shared ordered worker code in a macro-neutral thread header; optional OpenMP remains in the consumer-facing backend. A compiler dependency regression failed before repair and passes on GCC and Clang after it. GCC/OpenMP 7/7, Clang ASan/UBSan 6/6, installed C++20 consumer and CLI passed locally. Repeated synthetic benchmarks matched all 162 incremental and 98 inventory comparisons. For 2,048 claims and one root change with one worker, reference 5.76 ms, indexed 4.41 ms, incremental 2.35 ms (four reevaluated). For 1,024 8-KiB inventory records, 23.57 ms at one worker versus 3.04 ms at 32. These are local workload medians, not end-to-end or general speed guarantees. Hosted CI and independent final review required.
 
 Hosted initial review follow-up: all seven PR jobs passed, but independent mixed-flag regression reproduced the remaining legacy OpenMP linkage issue (exit 1 before repair). The per-translation-unit OpenMP entry points now have internal linkage; both macro-enabled and macro-disabled paths pass in one linked executable. Direct compile-negative controls verify bool/void rejection in both ordered APIs through the shared helper. Epoch renewal asserts exact verified/match and nonempty changed receipt; dependency-version change is isolated from worker-count parity. Local GCC/OpenMP now 8/8, Clang ASan/UBSan 6/6, installed CLI/consumer passed. New exact hosted checks required; no universal mixed-inline or OpenMP resource-safety claim.
+
+## PTAH-18 · 2026-12-23
+Aya prepared [typed equality and checkpoint verification](docs/checkpoints.md)
+against d621e97. Local GCC/OpenMP passed 9/9 and Clang ASan/UBSan passed 7/7.
+The extracted archive's contract tests, separate CMake consumer and documented
+example passed. See the native and package commands in .github/workflows/ci.yml.
+The AYA-EVOLVE regression fixtures in tests/test_checkpoint.cpp and
+tests/require_equal.py are synthetic. Negative controls include a lost hold,
+a changed reference, a substituted record, a stale epoch and registry residue.
+Review the hosted checks on the current PR head. Future work includes host
+integration and collection of independently authenticated observations.
+No release or production switch.
+
+PR #6 review follow-up adds tests for default registry enforcement, empty
+or incorrect pins and explicit upgrades through the installed interface.

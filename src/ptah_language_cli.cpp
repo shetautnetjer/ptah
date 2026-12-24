@@ -70,7 +70,25 @@ Snapshot parse_snapshot(const std::string&s){
 
 struct Obligation{std::string label;Key key;std::string field;TypedValue expected;std::string op;};
 struct Derivation{Key key;std::string field;Type type;std::string op;std::optional<Value> rhs;};
-struct OutputContract{Type type;std::vector<Obligation> requirements;std::optional<Derivation> derivation;};
+struct Equality {
+    std::string label;
+    Type type;
+    Key left;
+    std::string left_field;
+    Key right;
+    std::string right_field;
+};
+struct OutputContract {
+    Type type;
+    std::vector<Obligation> requirements;
+    std::optional<Derivation> derivation;
+    std::vector<Equality> equalities;
+    std::set<std::string> labels;
+};
+void reserve_label(OutputContract& out,const std::string& label) {
+    need(symbol(label) && label!="source" && label!="relation","invalid contract label");
+    need(out.labels.insert(label).second,"duplicate contract requirement");
+}
 struct Contract{std::map<std::string,OutputContract> outputs;std::string digest;std::optional<Coverage> coverage; std::set<std::string> authorities; Versions dependencies;};
 Contract parse_contract(const std::string& text,const Rows& program){
  Contract c{{},Sha256::hash_hex(text),std::nullopt,{}, {}};auto rows=lex(text,1600);
@@ -114,10 +132,20 @@ Contract parse_contract(const std::string& text,const Rows& program){
  }
  need(rows.size()<=256,"too many contract clauses");
  for(auto&in:rows){auto&t=in.t;
- if(t[0]=="output"){need(t.size()==3&&symbol(t[1]),"output NAME TYPE");need(c.outputs.emplace(t[1],OutputContract{type(t[2]),{}, {}}).second,"duplicate contract output");}
+ if(t[0]=="output"){need(t.size()==3&&symbol(t[1]),"output NAME TYPE");need(c.outputs.emplace(t[1],OutputContract{type(t[2]),{}, {},{}, {}}).second,"duplicate contract output");}
+ else if(t[0]=="require_equal"){
+    need(multi && t.size()==12 && c.outputs.contains(t[1]),
+         "contract 3: require_equal OUTPUT LABEL TYPE SUBJECT SCOPE SOURCE FIELD SUBJECT SCOPE SOURCE FIELD");
+    auto& out=c.outputs.at(t[1]);
+    reserve_label(out,t[2]);
+    for(size_t i=4;i<12;++i) need(name(t[i]),"bad equality source identifier");
+    Key left{t[4],t[5],t[6]},right{t[8],t[9],t[10]};
+    need(left!=right,"equality requires distinct keys");
+    out.equalities.push_back({t[2],type(t[3]),left,t[7],right,t[11]});
+ }
  else if(t[0]=="require"){
   need((t.size()==9||t.size()==10)&&c.outputs.contains(t[1])&&symbol(t[2]),"require OUTPUT LABEL TYPE SUBJECT SCOPE SOURCE FIELD [CMP] VALUE");
-  auto&out=c.outputs.at(t[1]);need(t[2]!="source"&&t[2]!="relation","reserved contract label");need(std::none_of(out.requirements.begin(),out.requirements.end(),[&](const Obligation&o){return o.label==t[2];}),"duplicate contract requirement");
+  auto&out=c.outputs.at(t[1]);reserve_label(out,t[2]);
   for(size_t i=4;i<8;i++)need(name(t[i]),"bad requirement source identifier");
   auto op=t.size()==9?std::string("=="):t[8];auto v=literal(t.back());need(v&&v->type==type(t[3]),"bad requirement typed value");need(op=="=="||op=="!="||(v->type==Type::I64&&(op=="<"||op=="<="||op==">"||op==">=")),"bad requirement comparison");
   out.requirements.push_back({t[2],{t[4],t[5],t[6]},t[7],*v->v,op});
@@ -194,6 +222,17 @@ int execute(const Rows&rows,const std::string&program,Snapshot z,const std::opti
     }
     ds.insert(rid);
    }
+   for(const auto& eq:out.equalities){
+      // Native verification must settle the reference before comparing the candidate.
+      // A fallback only preserves the required schema on a missing reference.
+      auto expected=current_value(z,eq.right,eq.right_field,eq.type).value_or(fallback(eq.type));
+      // Colon cannot occur in an identifier, even if a label includes dots.
+      auto eid="__equal:"+t[1]+":"+eq.label;
+      auto ref=eid+":reference";
+      claims.push_back({ref,eq.right,eq.right_field,expected,{}});
+      claims.push_back({eid,eq.left,eq.left_field,expected,{ref}});
+      ds.insert(eid);
+   }
    const auto&d=*out.derivation;auto sid=prefix+"source",rid=prefix+"relation";
    Value observed{d.type,current_value(z,d.key,d.field,d.type),{sid}};
    claims.push_back({sid,d.key,d.field,observed.v.value_or(fallback(d.type)),{}});
@@ -264,7 +303,7 @@ Inventory load_view(const std::string& dir,const std::string& id){
 }
 int main(int argc,char**argv){try{
  if(argc==2 && std::string(argv[1])=="--capabilities"){
-    std::cout<<R"({"contracts":[1,2,3],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
+    std::cout<<R"({"contracts":[1,2,3],"contract3_clauses":["require","require_equal","derive"],"strict":"--run PROGRAM SNAPSHOT --contract POLICY --inventories DIR --workers N","worker_range":[1,32],"automatic":"auto or auto:CAP","policy":"authority ID (2..32), dependency ID VERSION, member ID SHA256","refresh":["dependency_changed","stale_inventory","incomplete_inventory"],"deferred":"withhold and refresh evidence","invalid":"check input or host configuration"})"<<"\n";
     return 0;
  }
  need(argc>=3,"usage: ptah --check FILE | --run FILE SNAPSHOT");std::string cmd=argv[1];auto source=read(argv[2]);auto rows=compile(source);
