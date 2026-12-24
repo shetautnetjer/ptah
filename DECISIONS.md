@@ -62,3 +62,7 @@ only scoped, synthetic test inputs. Distinguish output changes from bugs.
 Keep deterministic guards and full CI. No learned override or promotion.
 
 PTAH-25 uses an exact inventory for watch and a distinct receipt domain. Retention still permits additions.
+
+## PTAH-27 · Workspace search
+
+Use an optional C++ host library over LiteralIndex. Pin immutable views by repository and worktree. Compare exact view tokens on updates. Filesystem capture and merge checks stay with the caller. No language syntax change.

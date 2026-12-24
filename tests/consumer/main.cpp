@@ -1,3 +1,4 @@
+#include "adi/workspace.hpp"
 #include "adi/trace.hpp"
 #include "adi/checkpoint.hpp"
 #include "adi/inventory.hpp"
@@ -6,6 +7,9 @@
 #include <vector>
 int main(){
  const adi::ptah::Documents docs{{"doc",{"a needle"}}};
+ adi::ptah::WorkspaceIndex work;
+ auto pinned=work.publish({"sample","main"},{},"r1",docs);
+ if(!pinned || pinned->find("needle").matches.size()!=1) return 13;
  if(adi::ptah::LiteralIndex(docs).find("needle").size()!=1) return 9;
  const std::vector<adi::ptah::Fact> facts{{"file","doc",{},{},{}}};
  if(!adi::ptah::trace_changes(docs,{},facts).invalidated.contains("file")) return 10;

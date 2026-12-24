@@ -38,3 +38,7 @@ test binaries, decision weights, run logs and checkpoint receipts stay
 private. The source tree contains the adapter and controlled fixtures.
 
 PTAH-25 promotes observed file and environment state comparison from the conditional pilot. No learned decisions in the verifier.
+
+## PTAH-27
+
+Original host API, documentation and tests built on the existing Ptah literal index. The two-actor model and real writer race use standard C++20 only. No external project sources, private traces, model data or benchmarks are packaged.

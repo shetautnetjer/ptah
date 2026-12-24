@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 build = Path(sys.argv[1]).resolve()
-required = {"ptah_conditional", "ptah_dynamic_inventory", "ptah_discovery", "ptah_trace_native", "ptah_commit_evidence", "ptah_git_evidence", "ptah_language_checkpoints", "ptah_aya_evolve_checkpoint", "ptah_typed_evidence", "ptah_parallel_ordered_batch",
+required = {"ptah_workspace", "ptah_conditional", "ptah_dynamic_inventory", "ptah_discovery", "ptah_trace_native", "ptah_commit_evidence", "ptah_git_evidence", "ptah_language_checkpoints", "ptah_aya_evolve_checkpoint", "ptah_typed_evidence", "ptah_parallel_ordered_batch",
             "ptah_thread_boundary", "ptah_cli_wire_regression", "ptah_frontend_regression", "ptah_contract_regression"}
 if "--git-trace" in sys.argv[2:]:
     required.add("ptah_trace_git")
