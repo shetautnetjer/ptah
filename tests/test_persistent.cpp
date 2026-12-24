@@ -5,9 +5,23 @@
 #include <iostream>
 using namespace adi::ptah;
 void require(bool ok){if(!ok)throw std::logic_error("invariant");}
-int main(){
+struct TestDirectory {
+    std::filesystem::path path;
+    explicit TestDirectory(std::filesystem::path p):path(std::move(p)){
+        require(std::filesystem::create_directory(path));
+    }
+    TestDirectory(const TestDirectory&)=delete;
+    ~TestDirectory(){
+        std::error_code ec;
+        std::filesystem::remove_all(path,ec);
+    }
+};
+int main() try {
     auto dir=std::filesystem::temp_directory_path()/("ptah-test-"+std::to_string(std::random_device{}()));
-    require(std::filesystem::create_directory(dir));
+    TestDirectory guard(dir);
+    auto nested=dir/"cleanup";
+    try { TestDirectory temp(nested); throw std::logic_error("test unwind"); }
+    catch(const std::logic_error&){require(!std::filesystem::exists(nested));}
     auto path=(dir/"state.db").string();
     for(const auto& invalid : {std::string{},path+std::string("\0other",6)}){
         bool rejected=false;
@@ -37,6 +51,21 @@ int main(){
         failed=false;
         try{db.find(k,"1","first");}catch(const std::runtime_error&){failed=true;}
         require(failed);
+        WorkspaceKey mixed{"repo","mixed"};
+        Documents files{{"text",{"first\r\nsecond\r\nlast\r"}},
+                        {"bin",{std::string("first\0x",7)}}};
+        auto update=db.replace_text(mixed,"","a",files);
+        require(update.published && update.excluded==std::vector<std::string>{"bin"});
+        LiteralIndex memory(files);
+        for(auto query:{"first","second","\r","last\r","first\r","x"}){
+            auto left=memory.find(query),right=db.find(mixed,"a",query);
+            require(left.size()==right.size());
+            for(std::size_t i=0;i<left.size();++i)
+                require(left[i].path==right[i].path && left[i].line==right[i].line &&
+                        left[i].column==right[i].column && left[i].text==right[i].text);
+        }
+        require(!db.replace_text(mixed,"","b",files).published);
+        require(db.find(mixed,"a","first").size()==1);
         int schedules=0, stale=0;
         require(simulate({2,2},6,[&](const auto& steps){
             WorkspaceKey key{"simulation",std::to_string(++schedules)};
@@ -62,6 +91,9 @@ int main(){
         try{simulate({1,1},1,[](const auto&){return true;});}catch(const std::length_error&){failed=true;}
         require(failed);
     }
-    std::filesystem::remove_all(dir);
+
     std::cout<<"restart, rollback, isolation, six schedules and four stale rejections passed\n";
+} catch(const std::exception& e) {
+    std::cerr<<e.what()<<'\n';
+    return 1;
 }

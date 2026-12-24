@@ -38,3 +38,13 @@ nondeterminism remain outside the model.
 
 CI requires SQLite3 and checks test discovery. With SQLite3 development files installed, run
 `cmake -S . -B build -DPTAH_REQUIRE_SQLITE=ON && cmake --build build --target test_persistent && ctest --test-dir build -R ptah_persistent --no-tests=error`.
+
+## Mixed worktrees and line boundaries
+
+The strict `replace` method rejects embedded NUL bytes and rolls back the
+transaction. For mixed captures call `replace_text` and inspect both
+`published` and `excluded`. It omits every document containing a NUL and
+reports each omitted path, including on stale publication attempts.
+An excluded path remains unverified. Other inputs must be valid UTF-8.
+Like the in-memory index, persistent search removes the CR in a CRLF pair
+and preserves a lone trailing CR. Refresh older generations to reindex CRLF.
