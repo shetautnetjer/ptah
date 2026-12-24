@@ -79,3 +79,8 @@ Compare fresh host observations only. Unknown, incomplete or stale input
 withholds the receipt. A known state change requires investigation.
 The guard cannot detect a dependency omitted from both captures or authenticate
 inputs. Do not use it to skip mandatory checks. Never export secret values.
+
+A missing or extra inventory row changes coverage and yields deferred.
+To report file creation or deletion, keep its ID and supply an explicit
+absent state on one side and a version digest on the other. That transition
+is refuted. Both outcomes withhold a receipt and require investigation.

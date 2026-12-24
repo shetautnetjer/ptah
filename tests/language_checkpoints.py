@@ -55,7 +55,7 @@ class TestGuards(unittest.TestCase):
         def run(body, code=2, **kwargs):
             return self.exercise(program, body, mode="--watch", code=code, **kwargs)
         watched = run(item, 0)
-        self.assertNotEqual(watched["receipt"], self.exercise(body=item)["receipt"])
+        self.assertEqual(watched["receipt"], run(item, 0)["receipt"])
         for body in (item.replace("absent", "v"+B), item.replace("env:v"+A, "env:absent"),
                      item.replace("env:", "file:"), item.replace(A,B)):
             self.assertEqual(run(body)["verdict"], "refuted")
@@ -67,7 +67,8 @@ class TestGuards(unittest.TestCase):
         self.exercise(program, item, code=1)
         self.exercise("ptah 1\nwatch g\nverify x = 1 == 1\nemit x\n",item,code=1)
         self.put("base", "checkpoint 1 1 "+A+"\n"+ITEM)
-        run(ITEM)
+        self.assertEqual(run(ITEM)["verdict"], "deferred")
+        self.assertEqual(run(ITEM)["reason"], "incomplete_watch")
 
     def test_retention(self):
         normal = self.exercise()
