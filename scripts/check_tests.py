@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 build = Path(sys.argv[1]).resolve()
-required = {"ptah_aya_evolve_checkpoint", "ptah_typed_evidence", "ptah_parallel_ordered_batch",
+required = {"ptah_git_evidence", "ptah_language_checkpoints", "ptah_aya_evolve_checkpoint", "ptah_typed_evidence", "ptah_parallel_ordered_batch",
             "ptah_thread_boundary", "ptah_cli_wire_regression", "ptah_frontend_regression", "ptah_contract_regression"}
 if "--openmp" in sys.argv[2:]:
     required.update({"ptah_parallel_openmp_batch", "ptah_mixed_openmp_boundary"})

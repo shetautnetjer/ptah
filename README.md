@@ -45,3 +45,6 @@ executes any restore and supplies fresh observations for verification.
 ### Repeated verification
 
 [Incremental SDK verification](docs/incremental.md) rechecks changed keys and downstream claims in a fixed graph. The reference verify function remains available.
+
+[Checkpoint language instructions and read-only Git audit](docs/language-checkpoints.md)
+cover native retention and rollback claims, format 1 and verification replay.

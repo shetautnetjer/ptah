@@ -34,3 +34,9 @@ No release or production switch.
 
 PR #6 review follow-up adds tests for default registry enforcement, empty
 or incorrect pins and explicit upgrades through the installed interface.
+
+## PTAH-19 · local candidate · 2026-12-23
+Owner Aya for Khamani. Separate installed programs passed the bridge tests,
+including a swapped-output control. Native tests passed in the initial GCC
+build. Recheck from a clean archive with CTest and the installed bridge.
+See the README for the new protocol and limits. No release or deployment.
