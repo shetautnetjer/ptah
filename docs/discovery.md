@@ -69,7 +69,10 @@ The candidate is read as Git data only. Rerun names are priorities.
 Match them against an independently trusted CTest inventory. Keep full
 CI mandatory. A new path, a missing test, an unprofiled subprocess or
 a different build configuration can invalidate the apparent scope.
-The adapter covers a small CMake project with simple paths and one
-instrumented executable per test. It excludes system headers, dynamic
+The adapter covers a small CMake project with simple paths and instrumented
+executables named directly in the CTest command. Generated headers are
+listed separately in `generated_inputs` because they lack Git blob IDs.
+Their presence requires full replay on rebuild. Check the manifest even
+when the Git-only impact report lists no gaps. It excludes system headers, dynamic
 file reads, other configurations and unobserved branches. JUnit files
 may contain sensitive output. Never commit the evidence directory.

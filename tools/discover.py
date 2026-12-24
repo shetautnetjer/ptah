@@ -58,7 +58,7 @@ def local(path, src):
     return None
 
 
-def dependencies(build, src):
+def dependencies(build, src, *, generated=None, build_root=None):
     edges = defaultdict(set)
     objects = list(build.glob("**/*.o.d"))
     require(objects, "missing compiler dependencies")
@@ -71,9 +71,31 @@ def dependencies(build, src):
         seen.append(inputs[0])
         unit = local(inputs[0], src)
         require(unit, "unsupported compilation unit")
-        edges[unit].update(p for item in inputs[1:] if (p := local(item, src)) and p != unit)
+        edges.setdefault(unit, set())
+        for item in inputs[1:]:
+            product = local(item, build_root or build)
+            if product:
+                require(generated is not None, "generated header requires a coverage gap record")
+                generated.setdefault(unit, set()).add(product)
+            elif (p := local(item, src)) and p != unit:
+                edges[unit].add(p)
     require(sorted(seen) == expected, "incomplete compiler inputs")
     return edges
+
+
+def check_result(xml, name):
+    cases = ET.parse(xml).findall(".//testcase")
+    require(len(cases) == 1 and cases[0].get("name") == name and
+            cases[0].get("status") == "run" and
+            all(cases[0].find(tag) is None for tag in ("skipped", "failure", "error")),
+            "expected a single successful test")
+
+
+def coverage_args(commands, build):
+    bins = sorted({Path(arg) for arg in commands if local(arg, build) and
+                   Path(arg).is_file() and os.access(arg, os.X_OK)})
+    require(bins, "native profiles without a known executable")
+    return [bins[0], *(arg for binary in bins[1:] for arg in ("-object", binary))]
 
 
 def execute(test, build, src, root):
@@ -86,19 +108,15 @@ def execute(test, build, src, root):
     xml = folder / "result.xml"
     run("ctest", "--test-dir", build, "-R", "^"+name+"$", "--no-tests=error",
         "--output-on-failure", "--output-junit", xml, env=env)
-    cases = ET.parse(xml).findall("testcase")
-    require(len(cases) == 1 and cases[0].get("name") == name and
-            cases[0].get("status") == "run" and cases[0].find("skipped") is None,
-            "missing or skipped test")
+    check_result(xml, name)
     profiles = sorted(folder.glob("*.profraw"))
     commands = test["command"]
-    bins = [Path(arg) for arg in commands if Path(arg).parent == build and Path(arg).is_file()]
     scripts = sorted({p for arg in commands if (p := local(arg, src))})
     covered = {}
-    if profiles and len(bins) == 1:
+    if profiles:
         data = folder / "merged.profdata"
         run("llvm-profdata", "merge", "-sparse", *profiles, "-o", data)
-        report = run("llvm-cov", "export", "--summary-only", "-instr-profile", data, bins[0])
+        report = run("llvm-cov", "export", "--summary-only", "-instr-profile", data, *coverage_args(commands, build))
         for item in json.loads(report)["data"][0]["files"]:
             p = local(item["filename"], src)
             lines = item["summary"]["lines"]["covered"]
@@ -146,7 +164,8 @@ def collect(repo, base, output):
             "-DCMAKE_CXX_FLAGS=-fprofile-instr-generate -fcoverage-mapping",
             "-DPTAH_REQUIRE_GIT_TRACE=ON")
         run("cmake", "--build", build, "--parallel", "4")
-        edges = dependencies(build, src)
+        generated = {}
+        edges = dependencies(build, src, generated=generated)
         inventory = json.loads(run("ctest", "--test-dir", build, "--show-only=json-v1"))["tests"]
         require(inventory and len({t["name"] for t in inventory}) == len(inventory), "bad inventory")
         runs = {t["name"]: execute(t, build, src, root) for t in inventory}
@@ -154,6 +173,7 @@ def collect(repo, base, output):
         require(all(digest((src/p).read_bytes()) == h for p, h in files.items()), "source changed")
         raw, ids = ledger(base, edges, runs, files)
         manifest = {"base": base, "trace_sha256": digest(raw), "ids": ids, "runs": runs,
+                    "generated_inputs": {p: sorted(v) for p,v in generated.items()},
                     "compiler_inputs": {p: sorted(v) for p,v in edges.items()},
                     "without_native_coverage": sorted(k for k,v in runs.items() if not v["lines"]),
                     "scope": "Prioritize only. Always run full CI."}

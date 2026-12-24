@@ -35,7 +35,7 @@ class Discovery(unittest.TestCase):
         self.assertIsNone(d.local("/src/../outside.h", Path("/src")))
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
-            src = root/"src"
+            src = root.parent/"src"
             (root/"foo.o.d").write_text(f"foo.o: {src}/foo.cpp \\\n {src}/a.h {src}/b.h /usr/include/foo.h\n")
             db = root/"compile_commands.json"
             db.write_text("[]")
@@ -59,6 +59,39 @@ class Discovery(unittest.TestCase):
                 d.ledger("1"*40, deps, runs, {})
             with self.assertRaises(ValueError):
                 d.ledger("1"*40, {"foo.cpp": {"b.h"}, "b.h": {"foo.cpp"}}, runs, files)
+
+    def test_generated_gap(self):
+        with tempfile.TemporaryDirectory() as name:
+            src = Path(name)/"src"
+            build = Path(name)/"build"
+            build.mkdir()
+            (build/"x.o.d").write_text(f"x.o: {src}/x.cpp {build}/cfg.h {src}/x.h\n")
+            (build/"compile_commands.json").write_text(d.json.dumps([{"file": str(src/"x.cpp")}]))
+            with self.assertRaises(ValueError):
+                d.dependencies(build, src)
+            generated = {}
+            self.assertEqual(d.dependencies(build, src, generated=generated), {"x.cpp": {"x.h"}})
+            self.assertEqual(generated, {"x.cpp": {"cfg.h"}})
+
+    def test_nested_results_and_binaries(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            xml = root/"result.xml"
+            ok = '<testcase name="unit" status="run"/>'
+            for body in (ok, ok*2, ok.replace("/>", "><failure/></testcase>")):
+                xml.write_text(f"<testsuites><testsuite>{body}</testsuite></testsuites>")
+                if body == ok:
+                    d.check_result(xml, "unit")
+                else:
+                    with self.assertRaises(ValueError):
+                        d.check_result(xml, "unit")
+            a, b = root/"a", root/"nested/b"
+            b.parent.mkdir()
+            for path in (a, b):
+                path.touch(mode=0o700)
+            self.assertEqual(d.coverage_args([b, a, b, xml], root), [a, "-object", b])
+            with self.assertRaises(ValueError):
+                d.coverage_args([xml], root)
 
     def test_refuse_missing_data(self):
         with tempfile.TemporaryDirectory() as name:
