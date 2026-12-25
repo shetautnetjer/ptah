@@ -93,3 +93,7 @@ for the optional SQLite-backed host library and bounded schedule explorer.
 See [bounded replay choice](docs/replay-choice.md) for comparing candidate behavior against captured observations.
 
 [PTAH-33](docs/revision.md) adds resident checks over changing source graphs with versioned receipt updates.
+
+[PTAH-34](docs/revision.md#ptah-34--restarting-a-session) preserves
+historical receipts across restarts with an externally pinned checkpoint.
+Require fresh coverage before reuse.

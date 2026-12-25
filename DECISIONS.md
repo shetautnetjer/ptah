@@ -88,3 +88,12 @@ both graph versions and rebuild affected receipts from reachable leaves.
 Revalidate pinned inventory coverage twice. Fail on excessive work,
 reentrancy or authority drift. Emit a sorted delta and require an external
 root pin. The in-process cache confers no source or action authority.
+
+## PTAH-34 · proposed
+
+Preserve the committed graph, receipt table, epoch, authorities and policy
+versions across restarts. Require a fresh session and the latest independent
+digest pin. Rebuild direct checks at first refresh. Keep the existing
+PTAH-33 receipt protocol and both live inventory reads. Storage durability,
+pin freshness and consumer recovery belong to the host. No grammar, license
+or permission change.

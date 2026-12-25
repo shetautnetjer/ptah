@@ -20,7 +20,99 @@ static auto reader(const InventoryPolicy& p) {
                                       {"review",p.anchor,p.dependencies}};
     };
 }
+static void test_restart() {
+    SourceGraph g{{"a",{std::string(64,'a'),1,1,{}}},
+                  {"b",{std::string(64,'b'),1,1,{"a"}}},
+                  {"c",{std::string(64,'c'),1,1,{"b"}}},
+                  {"d",{std::string(64,'d'),1,1,{}}},
+                  {"e",{std::string(64,'e'),1,0,{"absent"}}}};
+    RevisionSession live("scope"), resumed("scope");
+    rejected([&]{ (void)live.checkpoint(); });
+    const auto p = pin(g, 10, 2);
+    const auto first = live.refresh(p, g, reader(p));
+    const auto data = live.checkpoint();
+    const auto seal = adi::Sha256::hash_hex(data);
+    rejected([&]{ resumed.restore(data, ""); });
+    rejected([&]{ resumed.restore(data + "x", seal); });
+    rejected([&]{ RevisionSession("other").restore(data, seal); });
+    // Exercise the decoder independently of the pin check.
+    auto malformed = [&](const std::string& bad) {
+        rejected([&]{ resumed.restore(bad, adi::Sha256::hash_hex(bad)); });
+        check(resumed.receipts().empty());
+    };
+    for (std::size_t n = 0; n < data.size(); ++n) malformed(data.substr(0,n));
+    malformed(data + "\n");
+    auto replace = [&](const std::string& old, const std::string& value) {
+        auto bad = data;
+        bad.replace(bad.find(old), old.size(), value);
+        malformed(bad);
+    };
+    replace("ptah34-v1", "ptah34-v2");
+    replace("\n10\n", "\n010\n");
+    replace("\n10\n", "\n18446744073709551616\n");
+    replace("\n10\n", "\n0\n");
+    replace(first.root, std::string(64,'0'));
+    replace(live.receipts().at("c"), std::string(64,'f'));
+    replace("host\nreview", "host\nhost");
+    replace("host\nreview", "review\nhost");
+    replace("host\nreview", "host\n" + std::string(65,'z'));
+    replace("schema\n2\n5\n", "schema\n0\n5\n");
+    replace("schema\n2\n5\n", "schema\n2\n100001\n");
+    replace("\n1\nabsent\n", "\n1000001\nabsent\n");
+    replace("\n1\nabsent\n", "\n2\nabsent\nabsent\n");
+    replace(std::string(64,'a'), std::string(64,'A'));
+    replace("\n1\n1\n", "\n1\n0\n");
+    resumed.restore(data, seal);
+    check(resumed.checkpoint() == data && resumed.receipts() == live.receipts());
+    rejected([&]{ resumed.restore(data, seal); });
+    rejected([&]{ (void)resumed.refresh(p,g,reader(p)); });
+    auto rollback = pin(g,11,1);
+    rejected([&]{ (void)resumed.refresh(rollback,g,reader(rollback)); });
+    auto changed = pin(g,11,2);
+    changed.authorities.insert("another");
+    rejected([&]{ (void)resumed.refresh(changed,g,[&]{
+        auto views=reader(changed)();
+        views.push_back({"another",changed.anchor,changed.dependencies});
+        return views;
+    }); });
+    g.at("a").digest = std::string(64,'9');
+    auto q = pin(g,11,2);
+    int calls = 0;
+    rejected([&]{ (void)resumed.refresh(q,g,[&]{
+        auto views = reader(q)();
+        if (++calls == 2) views[0].records.epoch--;
+        return views;
+    }); });
+    check(calls == 2 && resumed.checkpoint() == data);
+    auto result = resumed.refresh(q,g,[&]{
+        rejected([&]{ (void)resumed.checkpoint(); });
+        return reader(q)();
+    });
+    auto baseline = live.refresh(q,g,reader(q),true);
+    check(result.root == baseline.root && result.delta == baseline.delta &&
+          result.coverage == baseline.coverage && result.deferred == baseline.deferred &&
+          result.invalidated == baseline.invalidated && resumed.checkpoint() == live.checkpoint());
+    check(result.evaluated == std::set<std::string>{"a","b","c"} &&
+          result.direct_checks == g.size() && result.deferred.contains("e"));
+    RevisionSession again("scope");
+    auto second = resumed.checkpoint();
+    rejected([&]{ again.restore(data,adi::Sha256::hash_hex(second)); });
+    again.restore(second,adi::Sha256::hash_hex(second));
+    q = pin(g,12,2);
+    check(again.refresh(q,g,reader(q)).evaluated.empty());
+    q = pin(g,13,3);
+    check(again.refresh(q,g,reader(q)).evaluated.size() == g.size());
+    g.clear();
+    q = pin(g,14,3);
+    check(again.refresh(q,g,reader(q)).invalidated.size() == 4);
+    auto empty = again.checkpoint();
+    RevisionSession fresh("scope");
+    fresh.restore(empty,adi::Sha256::hash_hex(empty));
+    check(fresh.checkpoint() == empty);
+}
+
 int main() {
+    test_restart();
     SourceGraph g{{"a",{std::string(64,'a'),1,1,{}}},
                   {"b",{std::string(64,'b'),1,1,{"a"}}},
                   {"c",{std::string(64,'c'),1,1,{"b"}}},

@@ -1,10 +1,10 @@
 # PTAH-33 · Resident revision verification
 
 Link Ptah::core and include adi/revision.hpp. One RevisionSession belongs
-to one host-controlled scope. It persists across calls in memory. Restart
-with a full snapshot and a new reader state. There is no disk cache of
-verified outcomes. Do not serialize calls across tenants or use the same
-instance from concurrent threads. A failure leaves only historical results.
+to one host-controlled scope. It persists across calls in memory. For a
+restart, use a fresh baseline or restore a separately pinned checkpoint
+as described below. Keep tenants separate and never share a session
+across concurrent threads. A failure leaves only historical results.
 The caller must block reuse until a successful refresh.
 
 The trusted host captures a complete SourceGraph. Each key is a stable
@@ -64,3 +64,86 @@ lowercase hexadecimal SHA-256. A separate SDK process validates that root
 against an independent trusted pin. Consumers must also require current
 coverage. Native Ptah and the cognitive SDK have overlapping C++ symbols,
 so keep them in separate processes. No permissions travel over this wire.
+
+## PTAH-34 · Restarting a session
+
+Call `checkpoint()` after a successful refresh. It returns canonical bytes
+of the last committed state. Save a trusted, current SHA-256 pin separately.
+Loading requires a fresh session of the same scope.
+
+```cpp
+adi::ptah::RevisionSession restarted(scope);
+restarted.restore(bytes, latest_trusted_sha256);
+auto update = restarted.refresh(current_policy, current_graph, read_inventories);
+```
+
+`restore` throws `std::invalid_argument` on pin, format, scope or table
+mismatch. A refused restore leaves the session empty. A failed refresh
+leaves its last committed snapshot historical. Neither successful decoding
+nor reading `receipts()` proves current coverage. Never release an old
+decision while retrying a failed check.
+
+The host must bind the latest pin to the tenant, scope, verifier semantics
+and generation. Pin only snapshots produced by a trusted verifier. Computing
+the pin from the incoming bytes allows substitution. Accepting a previous
+valid pin permits rollback. SHA-256 detects drift against a known pin but
+cannot authenticate its origin. The decoder checks structure and table
+consistency. It relies on that external pin for the graph-to-receipt binding.
+After a verifier semantics change, start afresh or require a higher policy
+version to force complete replay.
+
+For durable storage on a local filesystem, write an immutable generation,
+sync its bytes, atomically publish the file and sync the containing directory
+before committing its pin in independent durable state. Serialize concurrent
+publishers. A crash before publication should leave the previous generation
+available. Never silently use a superseded pin. On uncertainty obtain a new
+trusted baseline and reset the consumer. File I/O, crash recovery, monotonic
+generation storage and consumer recovery are host responsibilities.
+
+The first refresh after restoring rebuilds direct checks for all current
+facts. Unaffected transitive receipts survive. Missing or changed facts
+invalidate readers through both graphs. Authority identities stay fixed,
+epochs must increase and versions cannot decrease. A version change
+or `full=true` recomputes all closures. Compare the resulting table with
+a cold reference under identical inputs. A delta requires a consumer
+bound to the previous root. No process pointers, live inventories, command
+text, execution rights or native direct-check caches are restored.
+
+### Checkpoint format
+
+Each field occupies one nonempty ASCII line ending in LF, maximum 64 bytes
+before LF. Counts and revisions use unsigned decimal with no leading zeroes.
+Identifiers follow the receipt rules. Each collection uses strictly
+increasing keys. Hashes are lowercase hexadecimal SHA-256.
+
+1. `ptah34-v1`, scope, positive epoch and PTAH-33 table root.
+2. Authority count (2–32), then those authority names.
+3. Policy version count (1–100,000), then each name and positive version.
+4. File count (0–100,000), then each ID, digest, head, observed revision,
+   receipt or a single dash, read count and read IDs.
+
+No suffix is permitted. The edge limit is 1,000,000 across the graph.
+Limit input to 128 MiB before allocating the host buffer. The pin covers
+every byte including the final LF. Treat these bytes as private evidence.
+
+### Reproduction
+
+From this source tree use separate empty build and install directories.
+The GCC lane requires OpenMP, SQLite and libgit2. The Clang lane enables
+address and undefined behavior sanitizers.
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DPTAH_REQUIRE_SQLITE=ON -DPTAH_REQUIRE_OPENMP=ON -DPTAH_REQUIRE_GIT_TRACE=ON -DCMAKE_INSTALL_PREFIX="$PWD/install"
+cmake --build build --parallel 4
+python3 -I scripts/check_tests.py build --sqlite --openmp --git-trace
+ctest --test-dir build --output-on-failure --no-tests=error -j3
+cmake --install build
+python3 -I scripts/check_installed.py "$PWD/install" --git-trace
+cmake -S tests/consumer -B consumer-build -DCMAKE_PREFIX_PATH="$PWD/install"
+cmake --build consumer-build --parallel 2
+./consumer-build/consumer
+cmake -S . -B san -DPTAH_REQUIRE_SQLITE=ON -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Debug -DPTAH_ENABLE_SANITIZERS=ON
+cmake --build san --parallel 4
+python3 -I scripts/check_tests.py san --sqlite
+UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir san --output-on-failure --no-tests=error -j3
+```

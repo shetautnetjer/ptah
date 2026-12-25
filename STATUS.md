@@ -120,3 +120,14 @@ CTest cases and a separate installed consumer check. A callback could
 replace the policy during refresh in an early draft. Copy the policy
 before reading either authority. See docs/revision.md for limits. Next
 compare actual revision pairs and confirm exact revision CI before merge.
+
+## PTAH-34 / LANG-22 · 2026-12-24 · review candidate
+
+Aya for project owner review. Built on PTAH-33 at 2e30af6. Local GCC Release
+passed 21/21, Clang ASan/UBSan passed 19/19, installed CLI and C++ consumer
+passed. See docs/revision.md for commands and trust boundaries. Negative
+controls include every truncated prefix of a synthetic checkpoint, old
+bytes with the current pin, authority drift and dependency rollback.
+Restored updates matched a full replay after an indirect change. The host
+must protect pin freshness and recover the consumer separately. Confirm
+companion host recovery and exact-revision CI before integration.
