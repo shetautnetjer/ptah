@@ -2,6 +2,7 @@
 #include "adi/inventory.hpp"
 #include <functional>
 #include <memory>
+#include <utility>
 
 namespace adi::ptah {
 
@@ -26,6 +27,8 @@ struct RevisionUpdate {
     std::size_t direct_checks{};
 };
 
+class ComponentSession;
+
 class RevisionSession {
 public:
     // One owner. Serialize refreshes. The reader must not reenter the session.
@@ -41,6 +44,11 @@ public:
     // Historical only until a new refresh returns successfully.
     [[nodiscard]] const ReceiptTable& receipts() const noexcept { return receipts_; }
 private:
+    friend class ComponentSession;
+    RevisionUpdate refresh_impl(const InventoryPolicy&, const SourceGraph&, const InventoryReader&,
+                                bool, ComponentSession*, bool);
+    std::string checkpoint_impl(bool) const;
+    void restore_impl(const std::string&, const std::string&, bool);
     std::string scope_, root_{"-"};
     std::uint64_t epoch_{};
     std::set<std::string> authorities_;
@@ -49,5 +57,35 @@ private:
     ReceiptTable receipts_;
     std::unique_ptr<VerificationPlan> plan_;
     bool busy_{};
+};
+// Authority-side helpers. Each authority must capture its own complete graphs.
+// For deltas use the prior independently verified coverage receipt, not the table root.
+[[nodiscard]] Records component_records(const std::string& scope, const SourceGraph& graph);
+[[nodiscard]] Records component_changes(const std::string& scope, const SourceGraph& before,
+                                        const SourceGraph& after, const std::string& parent);
+
+// Explicit, separate PTAH-36 stream. Never infer the protocol from untrusted input.
+class ComponentSession {
+public:
+    explicit ComponentSession(std::string scope) : state_(std::move(scope)) {}
+    [[nodiscard]] RevisionUpdate refresh(const InventoryPolicy& p, const SourceGraph& g,
+                                         const InventoryReader& read, bool full = false) {
+        return state_.refresh_impl(p, g, read, full, this, false);
+    }
+    // Requires a successful full-inventory refresh in this process first.
+    [[nodiscard]] RevisionUpdate refresh_delta(const InventoryPolicy& p, const SourceGraph& g,
+                                               const InventoryReader& read) {
+        return state_.refresh_impl(p, g, read, false, this, true);
+    }
+    [[nodiscard]] std::string checkpoint() const { return state_.checkpoint_impl(true); }
+    void restore(const std::string& bytes, const std::string& expected_digest) {
+        state_.restore_impl(bytes, expected_digest, true);
+    }
+    [[nodiscard]] const ReceiptTable& receipts() const noexcept { return state_.receipts(); }
+private:
+    friend class RevisionSession;
+    RevisionSession state_;
+    std::string coverage_;
+    Records cache_;
 };
 } // namespace adi::ptah
