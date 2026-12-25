@@ -1,3 +1,4 @@
+#include "adi/goal.hpp"
 #include "adi/revision.hpp"
 using namespace adi::ptah;
 
@@ -111,7 +112,38 @@ static void test_restart() {
     check(fresh.checkpoint() == empty);
 }
 
+static void test_goal() {
+    using adi::Sha256;
+    const std::string elf("x\0y", 3);
+    GoalPins pins{Sha256::hash_hex("original"), Sha256::hash_hex("contract"),
+                  Sha256::hash_hex(elf)};
+    CheckedBuild b{"original","contract",elf,elf,true,true};
+    check(compare_build(pins,b).matched());
+    auto edit = b;
+    edit.goal = "replacement";
+    check(!compare_build(pins,edit).matched());
+    edit = b;
+    edit.source = "alternate";
+    check(!compare_build(pins,edit).matched());
+    edit.executable = edit.verdict = "replacement";
+    check(!compare_build(pins,edit).matched());
+    edit = b;
+    edit.executable = edit.verdict = "x";
+    check(!compare_build(pins,edit).matched());
+    edit = b;
+    edit.verdict = "other";
+    check(!compare_build(pins,edit).matched());
+    edit = b;
+    edit.checker_succeeded = false;
+    check(!compare_build(pins,edit).matched());
+    edit = b;
+    edit.behavior_matched = false;
+    check(!compare_build(pins,edit).matched());
+    check(!compare_build({},b).matched());
+}
+
 int main() {
+    test_goal();
     test_restart();
     SourceGraph g{{"a",{std::string(64,'a'),1,1,{}}},
                   {"b",{std::string(64,'b'),1,1,{"a"}}},

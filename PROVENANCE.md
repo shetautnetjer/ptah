@@ -63,3 +63,6 @@ No external project code, traces or weights were imported.
 PTAH-34 extends the PTAH-33 C++ session with an original checkpoint codec
 and synthetic native and installed consumer tests. No external source
 snapshot, saved receipt table or host data ships with the library.
+
+PTAH-35 adds original header-only comparison and synthetic regression
+cases. No third-party executables or training records included.

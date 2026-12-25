@@ -131,3 +131,7 @@ bytes with the current pin, authority drift and dependency rollback.
 Restored updates matched a full replay after an indirect change. The host
 must protect pin freshness and recover the consumer separately. Confirm
 companion host recovery and exact-revision CI before integration.
+
+PTAH-35 for maintainer review on #20. CTest Release, installed CLI and
+consumer passed locally. Compare changed contracts against original pins
+in LANG before integration. External host integrity remains required.

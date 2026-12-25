@@ -97,3 +97,6 @@ digest pin. Rebuild direct checks at first refresh. Keep the existing
 PTAH-33 receipt protocol and both live inventory reads. Storage durability,
 pin freshness and consumer recovery belong to the host. No grammar, license
 or permission change.
+
+PTAH-35 proposes separate original pins and checked candidate inputs.
+Never let model output replace a pin or waive a required evidence check.
