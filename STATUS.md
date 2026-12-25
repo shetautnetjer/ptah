@@ -120,3 +120,13 @@ CTest cases and a separate installed consumer check. A callback could
 replace the policy during refresh in an early draft. Copy the policy
 before reading either authority. See docs/revision.md for limits. Next
 compare actual revision pairs and confirm exact revision CI before merge.
+
+Recovery follow-up after independent review: original 4,001-node chain
+exhausted the derived-walk budget. A separate SCC/mask implementation keeps
+the 16 million-unit ceiling and exact flat receipts. The 5,000-node chain
+passes, 6,000 fails closed with committed state preserved and a retry accepted;
+10,000 disjoint claims pass. Separate original/new replay matched 500
+incremental and 500 full randomized revisions; Python hashlib reconstructed
+all 5,000 chain receipts from independently generated direct reports.
+The original Work audit artifact was not transferred; this is a locally
+qualified recovery implementation, not a reconstruction of that archive.

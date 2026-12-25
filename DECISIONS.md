@@ -88,3 +88,8 @@ both graph versions and rebuild affected receipts from reachable leaves.
 Revalidate pinned inventory coverage twice. Fail on excessive work,
 reentrancy or authority drift. Emit a sorted delta and require an external
 root pin. The in-process cache confers no source or action authority.
+
+Retain the flat receipt grammar and resource ceiling. Share traversal by
+condensing cycles and propagating bounded batches of reachability masks;
+charge each emitted leaf hash and canonical sorting as well as traversal.
+Do not change receipt identity or allow a larger budget on retry.

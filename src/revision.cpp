@@ -1,4 +1,7 @@
 #include "adi/revision.hpp"
+#include <algorithm>
+#include <bit>
+#include <queue>
 
 namespace adi::ptah {
 namespace {
@@ -46,29 +49,161 @@ std::set<std::string> impacted(const SourceGraph& before, const SourceGraph& aft
     return dirty;
 }
 
-// Flatten only the affected read sets. Include edges in each leaf digest so
-// a rewiring inside a cycle cannot reuse an old receipt with identical reach.
-std::string derive(const std::string& id, const SourceGraph& graph, const Report& direct,
-                   std::size_t& budget) {
-    std::set<std::string> visited{id};
-    std::vector<std::string> todo{id};
-    while (!todo.empty()) {
-        require(budget > 0, "reachability budget");
-        --budget;
-        auto node = todo.back();
-        todo.pop_back();
-        auto it = direct.find(node);
-        if (it == direct.end() || it->second.verdict != Verdict::verified) return {};
-        const auto& reads = graph.at(node).reads;
-        require(budget >= reads.size(), "reachability budget");
-        budget -= reads.size();
-        for (const auto& dep : reads)
-            if (visited.insert(dep).second) todo.push_back(dep);
+// Group roots in blocks of 64. Condense cycles before propagating root masks,
+// keeping the original per-claim digest over the sorted, flat reachable leaves.
+// Every graph visit, edge traversal and emitted leaf-hash update is charged.
+void spend(std::size_t& budget, std::size_t amount=1) {
+    require(amount <= budget, "reachability budget");
+    budget -= amount;
+}
+
+void derive_many(const SourceGraph& graph, const Report& direct,
+                 const std::set<std::string>& evaluated, ReceiptTable& table,
+                 std::size_t& budget) {
+    if (evaluated.empty()) return;
+    const auto n=graph.size();
+    std::map<std::string,std::size_t> index;
+    std::vector<const std::string*> labels, leaves;
+    std::vector<bool> bad(n);
+    std::vector<std::vector<std::size_t>> deps(n), readers(n);
+    labels.reserve(n); leaves.reserve(n);
+    for (const auto& [id, item] : graph) {
+        (void)item;
+        spend(budget);
+        const auto k=labels.size();
+        index.emplace(id,k); labels.push_back(&id);
+        const auto it=direct.find(id);
+        bad[k]=it==direct.end() || it->second.verdict!=Verdict::verified;
+        leaves.push_back(bad[k] ? nullptr : &it->second.receipt);
     }
-    Sha256 h;
-    h.update("ptah33 claim " + id + "\n");
-    for (const auto& node : visited) h.update(node + " " + direct.at(node).receipt + "\n");
-    return h.hex_digest();
+    std::vector<std::size_t> invalid;
+    for (const auto& [id, item] : graph) {
+        const auto k=index.at(id);
+        spend(budget);
+        for (const auto& dep : item.reads) {
+            spend(budget);
+            auto it=index.find(dep);
+            if (it==index.end()) { bad[k]=true; continue; }
+            deps[k].push_back(it->second);
+            readers[it->second].push_back(k);
+        }
+        if (bad[k]) invalid.push_back(k);
+    }
+    // Every root reaching a missing or unverified leaf must defer.
+    for (std::size_t i=0;i<invalid.size();++i) {
+        spend(budget);
+        for (const auto r : readers[invalid[i]]) {
+            spend(budget);
+            if (!bad[r]) { bad[r]=true; invalid.push_back(r); }
+        }
+    }
+
+    // Iterative Kosaraju: component IDs follow reader->dependency order.
+    std::vector<bool> seen(n);
+    std::vector<std::size_t> finish;
+    finish.reserve(n);
+    for (std::size_t k=0;k<n;++k) {
+        if (bad[k] || seen[k]) continue;
+        seen[k]=true;
+        spend(budget);
+        std::vector<std::pair<std::size_t,std::size_t>> stack{{k,0}};
+        while (!stack.empty()) {
+            auto& [u,pos]=stack.back();
+            if (pos==deps[u].size()) {
+                finish.push_back(u); stack.pop_back(); continue;
+            }
+            const auto v=deps[u][pos++];
+            spend(budget);
+            if (!seen[v]) {
+                seen[v]=true;
+                spend(budget);
+                stack.emplace_back(v,0);
+            }
+        }
+    }
+    std::vector<std::size_t> component(n,n);
+    std::vector<std::vector<std::size_t>> members;
+    for (auto it=finish.rbegin();it!=finish.rend();++it) {
+        const auto k=*it;
+        if (component[k]!=n) continue;
+        const auto c=members.size();
+        members.emplace_back();
+        std::vector<std::size_t> todo{k};
+        component[k]=c;
+        while (!todo.empty()) {
+            const auto u=todo.back(); todo.pop_back();
+            spend(budget);
+            members[c].push_back(u);
+            for (const auto v : readers[u]) {
+                spend(budget);
+                if (!bad[v] && component[v]==n) {
+                    component[v]=c;
+                    todo.push_back(v);
+                }
+            }
+        }
+    }
+    std::vector<std::vector<std::size_t>> dag(members.size());
+    for (std::size_t u=0;u<n;++u) {
+        if (bad[u]) continue;
+        spend(budget);
+        for (const auto v : deps[u]) {
+            spend(budget);
+            const auto a=component[u], b=component[v];
+            if (a!=b) {
+                require(a<b, "component order");
+                dag[a].push_back(b);
+            }
+        }
+    }
+    std::vector<std::size_t> roots;
+    for (const auto& id : evaluated) {
+        spend(budget);
+        const auto u=index.at(id);
+        if (!bad[u]) roots.push_back(u);
+    }
+    std::vector<std::uint64_t> masks(members.size());
+    for (std::size_t offset=0;offset<roots.size();offset+=64) {
+        const auto count=std::min<std::size_t>(64,roots.size()-offset);
+        std::array<Sha256,64> hashes;
+        std::priority_queue<std::size_t,std::vector<std::size_t>,std::greater<>> pending;
+        std::vector<std::size_t> used, reached;
+        for (std::size_t bit=0;bit<count;++bit) {
+            auto u=roots[offset+bit];
+            hashes[bit].update("ptah33 claim "+*labels[u]+"\n");
+            auto c=component[u];
+            if (!masks[c]) pending.push(c);
+            masks[c] |= std::uint64_t{1}<<bit;
+        }
+        while (!pending.empty()) {
+            auto c=pending.top();pending.pop();
+            spend(budget);
+            used.push_back(c);
+            spend(budget,members[c].size());
+            reached.insert(reached.end(),members[c].begin(),members[c].end());
+            for (auto d : dag[c]) {
+                spend(budget);
+                if (!masks[d]) pending.push(d);
+                masks[d] |= masks[c];
+            }
+        }
+        // Component traversal order is not lexical. Retain exact existing wire
+        // hash order by sorting the original map indices of reached leaves.
+        std::sort(reached.begin(),reached.end(),[&](auto a, auto b) { spend(budget); return a<b; });
+        for (const auto u : reached) {
+            auto bits=masks[component[u]];
+            const auto line=*labels[u]+" "+*leaves[u]+"\n";
+            while (bits) {
+                spend(budget);
+                const auto k=std::countr_zero(bits);
+                hashes[k].update(line);
+                bits &= bits-1;
+            }
+        }
+        for (std::size_t bit=0;bit<count;++bit)
+            table.emplace(*labels[roots[offset+bit]],hashes[bit].hex_digest());
+        for (auto c : used) masks[c]=0;
+    }
 }
 
 void frame(RevisionUpdate& out, const ReceiptTable& before, const ReceiptTable& after,
@@ -179,11 +314,12 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
     std::size_t budget = 16000000;
     for (const auto& item : next) {
         const auto& id = item.first;
-        if (cold || dirty.contains(id)) {
-            out.evaluated.insert(id);
-            auto receipt = derive(id, next, direct.report, budget);
-            if (!receipt.empty()) table.emplace(id, std::move(receipt));
-        } else if (receipts_.contains(id)) table.emplace(id, receipts_.at(id));
+        if (cold || dirty.contains(id)) out.evaluated.insert(id);
+        else if (receipts_.contains(id)) table.emplace(id, receipts_.at(id));
+    }
+    derive_many(next,direct.report,out.evaluated,table,budget);
+    for (const auto& [id, item] : next) {
+        (void)item;
         if (!table.contains(id)) out.deferred.insert(id);
     }
     frame(out, receipts_, table, scope_, epoch, root_);
