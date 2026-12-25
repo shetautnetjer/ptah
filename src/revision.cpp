@@ -386,6 +386,9 @@ RevisionUpdate RevisionSession::refresh_impl(const InventoryPolicy& supplied, co
     if (delta) {
         expanded.reserve(next.size());
         auto prior = stream->cache_.begin();
+        // Full inventories start with metadata, even before digit-prefixed IDs.
+        // Expanded delta caches already contain only graph members.
+        if (prior != stream->cache_.end() && prior->first == "@scope") ++prior;
         for (const auto& [id, fact] : next) {
             auto old = graph_.find(id);
             if (old != graph_.end() && old->second == fact) {

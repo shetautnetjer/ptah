@@ -206,6 +206,19 @@ static InventoryPolicy component_pin(const Records& records, unsigned epoch, uns
 }
 
 static void component_regression() {
+    {
+        auto digits = chain(1);
+        digits.emplace("0", digits.begin()->second);
+        ComponentSession mixed("scope");
+        auto init = component_pin(component_records("scope", digits), 1);
+        auto parent = mixed.refresh(init, digits, reader(init)).coverage;
+        for (unsigned epoch = 2; epoch <= 3; ++epoch) {
+            auto same = component_pin(component_changes("scope", digits, digits, parent), epoch);
+            auto result = mixed.refresh_delta(same, digits, reader(same));
+            check(result.invalidated.empty() && mixed.receipts().size() == 2);
+            parent = result.coverage;
+        }
+    }
     auto g = chain(6000);
     auto p = component_pin(component_records("scope",g),1);
     ComponentSession s("scope"), reference("scope");
