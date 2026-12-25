@@ -21,8 +21,8 @@ bool symbol(const std::string& x) {
         x.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
         == std::string::npos;
 }
-std::string context(const InventoryPolicy& policy) {
-    std::string text = "ptah33 authorities\n";
+std::string context(const InventoryPolicy& policy, bool components) {
+    std::string text = components ? "ptah36 authorities\n" : "ptah33 authorities\n";
     for (const auto& a : policy.authorities) {
         require(symbol(a), "authority");
         text += a + "\n";
@@ -66,7 +66,7 @@ void spend(std::size_t& budget, std::size_t amount=1) {
 
 void derive_many(const SourceGraph& graph, const Report& direct,
                  const std::set<std::string>& evaluated, ReceiptTable& table,
-                 std::size_t& budget) {
+                 std::size_t& budget, bool components) {
     if (evaluated.empty()) return;
     const auto n=graph.size();
     std::map<std::string,std::size_t> index;
@@ -150,6 +150,55 @@ void derive_many(const SourceGraph& graph, const Report& direct,
             }
         }
     }
+    if (components) {
+        // Rebuild canonical member order in one pass over the source map indices.
+        // Do not serialize transient component numbers or traversal order.
+        for (auto& group : members) {
+            spend(budget);
+            group.clear();
+        }
+        std::vector<bool> dirty(members.size());
+        for (std::size_t u=0; u<n; ++u) {
+            spend(budget);
+            if (bad[u]) continue;
+            const auto c=component[u];
+            members[c].push_back(u);
+            if (evaluated.contains(*labels[u])) dirty[c]=true;
+        }
+        // Kosaraju numbered dependencies last. Commit them first, then reuse
+        // the target's claim at every incoming edge. Direct witnesses already
+        // bind full read sets, including edges within a cycle.
+        for (std::size_t end=members.size(); end>0; --end) {
+            spend(budget);
+            const auto c=end-1;
+            if (!dirty[c]) continue;
+            Sha256 group;
+            group.update("ptah36 component v1\n");
+            for (const auto u:members[c]) {
+                spend(budget);
+                require(evaluated.contains(*labels[u]),"partial component");
+                group.update("member "+*labels[u]+" "+*leaves[u]+"\n");
+                for (const auto v:deps[u]) {
+                    spend(budget);
+                    if (component[v]==c) continue;
+                    require(!bad[v] && component[v]>c,"component order");
+                    auto target=table.find(*labels[v]);
+                    require(target!=table.end(),"uncommitted child");
+                    spend(budget);
+                    group.update("read "+*labels[v]+" "+target->second+"\n");
+                }
+            }
+            spend(budget);
+            const auto digest=group.hex_digest();
+            for (const auto u:members[c]) {
+                spend(budget);
+                const auto& id=*labels[u];
+                require(table.emplace(id,Sha256::hash_hex("ptah36 claim v1 "+id+" "+digest+"\n")).second,
+                        "duplicate claim");
+            }
+        }
+        return;
+    }
     std::vector<std::vector<std::size_t>> dag(members.size());
     for (std::size_t u=0;u<n;++u) {
         if (bad[u]) continue;
@@ -213,8 +262,8 @@ void derive_many(const SourceGraph& graph, const Report& direct,
     }
 }
 
-std::string prefix_for(const std::string& scope, std::uint64_t epoch) {
-    return "ptah33 " + scope + " " + std::to_string(epoch);
+std::string prefix_for(const std::string& scope, std::uint64_t epoch, bool components) {
+    return (components ? "ptah36 " : "ptah33 ") + scope + " " + std::to_string(epoch);
 }
 std::string table_root(const std::string& prefix, const ReceiptTable& table) {
     Sha256 h;
@@ -224,8 +273,9 @@ std::string table_root(const std::string& prefix, const ReceiptTable& table) {
 }
 
 void frame(RevisionUpdate& out, const ReceiptTable& before, const ReceiptTable& after,
-           const std::string& scope, std::uint64_t epoch, const std::string& previous) {
-    auto prefix = prefix_for(scope, epoch);
+           const std::string& scope, std::uint64_t epoch, const std::string& previous,
+           bool components) {
+    auto prefix = prefix_for(scope, epoch, components);
     std::map<std::string, std::string> changes;
     for (const auto& [id, receipt] : after) {
         if (!before.contains(id) || before.at(id) != receipt)
@@ -261,13 +311,51 @@ Records revision_records(const std::string& scope, const SourceGraph& graph) {
     return records;
 }
 
+Records component_records(const std::string& scope, const SourceGraph& graph) {
+    auto records = revision_records(scope, graph);
+    records.front().second = "ptah36 " + scope;
+    return records;
+}
+
+Records component_changes(const std::string& scope, const SourceGraph& before,
+                          const SourceGraph& after, const std::string& parent) {
+    require(digest_hex(parent) && before.size() <= limit && after.size() <= limit,
+            "invalid inventory parent or size");
+    SourceGraph changed;
+    for (const auto& [id, fact] : after) {
+        auto old = before.find(id);
+        if (old == before.end() || old->second != fact) changed.emplace(id, fact);
+    }
+    // A put has the identical direct observation digest as full replay.
+    // A removal cannot be confused with a valid scope-prefixed source record.
+    auto records = component_records(scope, changed);
+    records.emplace_back("@parent", "ptah37 " + scope + " " + parent + " " +
+                         std::to_string(after.size()));
+    for (const auto& [id, fact] : before) {
+        (void)fact;
+        if (!after.contains(id)) {
+            require(symbol(id), "removed source");
+            records.emplace_back(id, "-");
+        }
+    }
+    require(records.size() <= limit + 2, "inventory delta too large");
+    return records;
+}
+
 RevisionSession::RevisionSession(std::string scope) : scope_(std::move(scope)) {
     require(symbol(scope_), "invalid scope");
 }
 
 RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const SourceGraph& graph,
                                          const InventoryReader& read, bool full) {
+    return refresh_impl(supplied, graph, read, full, nullptr, false);
+}
+
+RevisionUpdate RevisionSession::refresh_impl(const InventoryPolicy& supplied, const SourceGraph& graph,
+                                              const InventoryReader& read, bool full,
+                                              ComponentSession* stream, bool delta) {
     require(!busy_, "reentrant refresh");
+    require(!delta || (stream && !stream->coverage_.empty()), "full inventory required");
     busy_ = true;
     struct Reset { bool& busy; ~Reset() { busy = false; } } reset{busy_};
     const auto policy = supplied;
@@ -286,10 +374,33 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
     auto next = graph;
     auto versions = policy.dependencies;
     auto authorities = policy.authorities;
-    auto binding = context(policy);
-    auto digests = hash_records(revision_records(scope_, next), 1);
-    auto coverage = assess(policy, read(), digests);
+    auto binding = context(policy, stream != nullptr);
+    auto inventory = hash_records(delta ? component_changes(scope_, graph_, next, stream->coverage_)
+                                       : stream ? component_records(scope_, next)
+                                                : revision_records(scope_, next), 1);
+    auto coverage = assess(policy, read(), inventory);
     require(coverage.verdict == Verdict::verified, "inventory refused");
+    // Only reuse byte-identical source facts from the last committed inventory.
+    // The anchor and both reads must match the complete locally derived change set.
+    Records expanded;
+    if (delta) {
+        expanded.reserve(next.size());
+        auto prior = stream->cache_.begin();
+        // Full inventories start with metadata, even before digit-prefixed IDs.
+        // Expanded delta caches already contain only graph members.
+        if (prior != stream->cache_.end() && prior->first == "@scope") ++prior;
+        for (const auto& [id, fact] : next) {
+            auto old = graph_.find(id);
+            if (old != graph_.end() && old->second == fact) {
+                while (prior != stream->cache_.end() && prior->first < id) ++prior;
+                require(prior != stream->cache_.end() && prior->first == id, "inventory cache");
+                expanded.push_back(*prior);
+            } else {
+                expanded.emplace_back(id, policy.anchor.members.at(id));
+            }
+        }
+    }
+    auto& digests = delta ? expanded : inventory;
     // Restored or failed direct plans are rebuilt from current facts.
     // Only a committed historical snapshot can seed closure reuse.
     bool cold = full || !epoch_ || versions != versions_;
@@ -332,16 +443,20 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
         if (cold || dirty.contains(id)) out.evaluated.insert(id);
         else if (receipts_.contains(id)) table.emplace(id, receipts_.at(id));
     }
-    derive_many(next,direct.report,out.evaluated,table,budget);
+    derive_many(next,direct.report,out.evaluated,table,budget,stream != nullptr);
     for (const auto& [id, item] : next) {
         (void)item;
         if (!table.contains(id)) out.deferred.insert(id);
     }
-    frame(out, receipts_, table, scope_, epoch, root_);
+    frame(out, receipts_, table, scope_, epoch, root_, stream != nullptr);
     auto root = out.root;
-    auto after = assess(policy, read(), digests);
+    auto after = assess(policy, read(), inventory);
     require(after.verdict == Verdict::verified && after.receipt == coverage.receipt,
             "changed inventory");
+    if (stream) {
+        stream->coverage_.swap(coverage.receipt);
+        stream->cache_.swap(digests);
+    }
     plan_.swap(candidate);
     graph_.swap(next);
     versions_.swap(versions);
@@ -389,12 +504,16 @@ struct Fields {
 } // namespace
 
 std::string RevisionSession::checkpoint() const {
+    return checkpoint_impl(false);
+}
+
+std::string RevisionSession::checkpoint_impl(bool components) const {
     require(!busy_ && epoch_, "no committed snapshot or busy");
     require(versions_.size() <= limit, "checkpoint version count");
     std::string out;
     auto field = [&](std::string_view s) { out.append(s); out.push_back('\n'); };
     auto number = [&](std::uint64_t n) { field(std::to_string(n)); };
-    field(checkpoint_tag);
+    field(components ? "ptah36-v1" : checkpoint_tag);
     field(scope_);
     number(epoch_);
     field(root_);
@@ -422,11 +541,16 @@ std::string RevisionSession::checkpoint() const {
 }
 
 void RevisionSession::restore(const std::string& bytes, const std::string& expected_digest) {
+    restore_impl(bytes, expected_digest, false);
+}
+
+void RevisionSession::restore_impl(const std::string& bytes, const std::string& expected_digest,
+                                   bool components) {
     require(!busy_ && !epoch_, "restore requires a fresh session");
     require(bytes.size() <= checkpoint_limit && expected_digest.size() == 64 &&
             Sha256::hash_hex(bytes) == expected_digest, "checkpoint pin");
     Fields in{bytes};
-    require(in.take() == checkpoint_tag && in.take() == scope_, "checkpoint scope or format");
+    require(in.take() == (components ? "ptah36-v1" : checkpoint_tag) && in.take() == scope_, "checkpoint scope or format");
     RevisionSession next(scope_);
     next.epoch_ = in.number();
     next.root_ = in.take();
@@ -477,7 +601,7 @@ void RevisionSession::restore(const std::string& bytes, const std::string& expec
         for (const auto& dep : fact.reads)
             require(next.receipts_.contains(dep), "checkpoint missing dependency");
     }
-    require(table_root(prefix_for(scope_, next.epoch_), next.receipts_) == next.root_,
+    require(table_root(prefix_for(scope_, next.epoch_, components), next.receipts_) == next.root_,
             "checkpoint table root");
 
     // Never deserialize executable state or manufacture live coverage. Only

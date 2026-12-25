@@ -199,7 +199,104 @@ static void test_goal() {
     check(!compare_build({},b).matched());
 }
 
+static InventoryPolicy component_pin(const Records& records, unsigned epoch, unsigned version=1) {
+    InventoryPolicy p{{"host","review"},{epoch,{}},{{"schema",version}}};
+    for (const auto& item : hash_records(records, 1)) p.anchor.members.insert(item);
+    return p;
+}
+
+static void component_regression() {
+    {
+        auto digits = chain(1);
+        digits.emplace("0", digits.begin()->second);
+        ComponentSession mixed("scope");
+        auto init = component_pin(component_records("scope", digits), 1);
+        auto parent = mixed.refresh(init, digits, reader(init)).coverage;
+        for (unsigned epoch = 2; epoch <= 3; ++epoch) {
+            auto same = component_pin(component_changes("scope", digits, digits, parent), epoch);
+            auto result = mixed.refresh_delta(same, digits, reader(same));
+            check(result.invalidated.empty() && mixed.receipts().size() == 2);
+            parent = result.coverage;
+        }
+    }
+    auto g = chain(6000);
+    auto p = component_pin(component_records("scope",g),1);
+    ComponentSession s("scope"), reference("scope");
+    rejected([&]{ (void)s.refresh_delta(p,g,reader(p)); });
+    auto baseline = s.refresh(p,g,reader(p));
+    check(baseline.deferred.empty() && s.receipts().size()==6000);
+    check(baseline.delta.starts_with("ptah36 scope 1 "));
+    check(reference.refresh(p,g,reader(p),true).delta==baseline.delta);
+    auto saved = s.checkpoint();
+    const auto seal = adi::Sha256::hash_hex(saved);
+    RevisionSession legacy("scope");
+    rejected([&]{ legacy.restore(saved,seal); });
+    auto one = chain(1);
+    auto old = pin(one,1);
+    (void)legacy.refresh(old,one,reader(old));
+    ComponentSession restarted("scope");
+    const auto legacy_bytes = legacy.checkpoint();
+    rejected([&]{ restarted.restore(legacy_bytes,adi::Sha256::hash_hex(legacy_bytes)); });
+    restarted.restore(saved,seal);
+
+    auto b = g;
+    b.begin()->second.digest=std::string(64,'b');
+    auto q = component_pin(component_changes("scope",g,b,baseline.coverage),2);
+    check(q.anchor.members.size()==3);
+    rejected([&]{ (void)restarted.refresh_delta(q,b,reader(q)); });
+    auto wrong = component_pin(component_changes("scope",g,b,std::string(64,'0')),2);
+    rejected([&]{ (void)s.refresh_delta(wrong,b,reader(wrong)); });
+    auto omitted = q;
+    omitted.anchor.members.erase(b.begin()->first);
+    rejected([&]{ (void)s.refresh_delta(omitted,b,reader(omitted)); });
+    auto missing = b;
+    missing.rbegin()->second.observed=0;
+    rejected([&]{ (void)s.refresh_delta(q,missing,reader(q)); });
+    int calls=0;
+    rejected([&]{ (void)s.refresh_delta(q,b,[&]{
+        auto views=reader(q)();
+        if (++calls==2) views.back().records.members.erase("@parent");
+        return views;
+    }); });
+    check(calls==2 && s.checkpoint()==saved);
+    auto next = s.refresh_delta(q,b,reader(q));
+    auto full = component_pin(component_records("scope",b),2);
+    check(next.invalidated.size()==6000 && next.delta==reference.refresh(full,b,reader(full),true).delta);
+    check(restarted.refresh(full,b,reader(full)).delta==next.delta);
+    check(s.checkpoint()==reference.checkpoint() && restarted.checkpoint()==s.checkpoint());
+    rejected([&]{ (void)s.refresh_delta(q,b,reader(q)); });
+
+    // Cycle formation, an internal edit, lost evidence, removal and recovery.
+    auto parent=next.coverage;
+    for (unsigned epoch=3; epoch<=10; ++epoch) {
+        auto before=b;
+        if (epoch==3) b.begin()->second.reads.insert(b.rbegin()->first);
+        if (epoch==4) b.begin()->second.reads.insert("n100001");
+        if (epoch==5) b.begin()->second.observed=0;
+        if (epoch==6) b.erase(b.begin());
+        if (epoch==7) b.insert(*g.begin());
+        if (epoch==9) b.clear();
+        auto version=epoch>=8 ? 2u : 1u;
+        auto delta=component_pin(component_changes("scope",before,b,parent),epoch,version);
+        if (epoch==6) {
+            auto lost=delta;
+            lost.anchor.members.erase("n100000");
+            rejected([&]{ (void)s.refresh_delta(lost,b,reader(lost)); });
+        }
+        auto expected=component_pin(component_records("scope",b),epoch,version);
+        auto x=s.refresh_delta(delta,b,reader(delta));
+        auto y=reference.refresh(expected,b,reader(expected),true);
+        check(x.root==y.root && x.delta==y.delta && x.deferred==y.deferred &&
+              x.invalidated==y.invalidated && s.checkpoint()==reference.checkpoint());
+        if (epoch==4 || epoch==8) check(x.invalidated.size()==6000);
+        if (epoch==5 || epoch==6) check(x.deferred.size()==b.size());
+        parent=x.coverage;
+    }
+}
+
+
 int main() {
+    component_regression();
     test_goal();
     test_restart();
     SourceGraph g{{"a",{std::string(64,'a'),1,1,{}}},
