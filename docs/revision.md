@@ -153,3 +153,43 @@ cmake --build san --parallel 4
 python3 -I scripts/check_tests.py san --sqlite
 UBSAN_OPTIONS=halt_on_error=1 ctest --test-dir san --output-on-failure --no-tests=error -j3
 ```
+
+## Opt-in component receipts and inventory updates
+
+The default RevisionSession still produces PTAH-33 frames and ptah34-v1
+checkpoints. ComponentSession is a separate stream with PTAH-36 frames
+and ptah36-v1 checkpoints. Use component_records instead of revision_records
+for the initial inventory. When switching formats, capture current inputs
+again and start a new session and a matching SDK ComponentMirror. Never
+infer a format from the sender or translate a stored pin.
+
+Verified cycles are hashed as one group. Canonical member records bind
+each direct witness, including internal reads. Outgoing reads bind target
+IDs and their component claims. Each resulting claim binds its member ID.
+Dependency-first processing avoids repeated hashing of transitive leaves.
+Existing work, inventory and checkpoint limits still apply.
+
+For each authority and the trusted host separately, retain the previously
+accepted capture and its verified coverage. For the next complete capture,
+use hash_records(component_changes(scope, previous, current, coverage), 1)
+to build that authority's records for the new epoch. Supply the host's
+independently built anchor to refresh_delta with the complete proposed
+graph and a reader that returns fresh authority views on both calls.
+Authenticate the latest parent and epoch outside this library. The scope
+record and parent record are mandatory even for no changes. The latter
+binds the prior coverage and new size. Additions and modifications use
+the normal source records. A removed ID has the one-byte record "-".
+
+The session computes its own exact difference. Only byte-identical facts
+may reuse a committed digest. Disagreement, missing changes, stale versions
+or a changed second read leave the previous state historical. Retry with
+current pins. Never advance host history on refusal. The update coverage
+commits to history and therefore differs from full-inventory coverage.
+Claim receipts, table roots and deltas match a full component replay of
+the same history. The graph comparison and receipt table still cost a
+full scan. This only reduces inventory hashing and transport.
+
+After restoring a checkpoint use refresh with a full inventory before
+refresh_delta. Use full=true to rebuild both verification layers as well.
+Always require trusted coverage and independent table pins. These checks
+cannot establish that an authority captured every real compiler input.
