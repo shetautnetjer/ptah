@@ -1,4 +1,5 @@
 #include "adi/goal.hpp"
+#include <string_view>
 #include "adi/revision.hpp"
 using namespace adi::ptah;
 
@@ -45,12 +46,13 @@ static void budget_regression() {
     auto first=pin(small,1);
     (void)bounded.refresh(first,small,reader(first));
     const auto saved=bounded.receipts();
+    const auto snapshot=bounded.checkpoint();
     auto over=chain(6000);
     auto limit=pin(over,2);
     bool exhausted=false;
     try { (void)bounded.refresh(limit,over,reader(limit)); }
     catch (const std::invalid_argument& error) { exhausted=std::string(error.what())=="reachability budget"; }
-    check(exhausted && bounded.receipts()==saved);
+    check(exhausted && bounded.receipts()==saved && bounded.checkpoint()==snapshot);
     auto recovery=pin(small,2);
     check(bounded.refresh(recovery,small,reader(recovery)).deferred.empty());
     check(bounded.receipts()==saved);
@@ -259,8 +261,25 @@ int main() {
     rejected([&]{ (void)s.refresh(policy,g,reader(bad)); });
     check(s.receipts()==saved && compare().invalidated.empty());
     check(compare(2).invalidated.size()==4);
-    auto old = pin(g,epoch+1);
-    rejected([&]{ (void)s.refresh(old,g,reader(old)); });
+    const auto committed = s.checkpoint();
+    auto refuse = [&](const InventoryPolicy& proposal, std::string_view reason) {
+        int reads = 0;
+        try {
+            (void)s.refresh(proposal, g, [&] {
+                ++reads;
+                return reader(proposal)();
+            });
+        } catch (const std::invalid_argument& ex) {
+            check(reason == ex.what() && reads == 0 && s.checkpoint() == committed);
+            return;
+        }
+        throw std::runtime_error("accepted rollback");
+    };
+    refuse(pin(g, epoch-1, 2), "stale epoch");
+    refuse(pin(g, epoch, 2), "stale epoch");
+    refuse(pin(g, epoch+1, 1), "dependency rollback");
+    // A refusal must not consume the next epoch or poison the warm cache.
+    check(compare(2).invalidated.empty() && s.checkpoint() == reference.checkpoint());
     g.clear();
     check(compare(2).invalidated.size()==4 && s.receipts().empty());
     budget_regression();
