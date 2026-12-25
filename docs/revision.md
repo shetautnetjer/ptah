@@ -42,8 +42,14 @@ as a reference. See tests/test_revision.cpp for adversarial controls.
 
 The host always pays the full inventory, fingerprint and table-root costs.
 This is incremental verification, not constant-time mutation. Limits are
-100,000 files, 1,000,000 edges, 16 million accumulated node/edge visits
-on affected walks and 100,000 output changes. A large graph or disjoint
+100,000 files, 1,000,000 edges, 16 million accumulated work units in
+affected derivation and 100,000 output changes. Condense strongly connected
+components using iterative traversal, propagate at most 64 root bits per
+batch in dependency order, then hash each claim's reachable leaves in the
+same canonical flat order. Charge graph visits, edge visits, reached
+members, sort comparisons and each emitted claim/leaf hash update. This is
+not a wall-clock or allocator guarantee; flat receipt hashing remains
+quadratic on a long fully verified chain. A large graph or disjoint
 replacement may hit those limits. Refuse, repartition or start a new
 trusted session, never silently omit dependencies.
 
