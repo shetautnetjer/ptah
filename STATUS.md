@@ -145,3 +145,10 @@ companion host recovery and exact-revision CI before integration.
 PTAH-35 for maintainer review on #20. CTest Release, installed CLI and
 consumer passed locally. Compare changed contracts against original pins
 in LANG before integration. External host integrity remains required.
+
+Goal comparison follow-up: default-constructed GoalCheck now has all
+flags zero (unissued, fail closed). A constexpr initialization regression
+failed to compile on the old definition, and passes after the correction;
+all 21 Release CTests including restart, long-chain recovery and goal
+controls passed on the integrated candidate. Existing Rattle fixture
+source and binary hashes remain historical evidence.

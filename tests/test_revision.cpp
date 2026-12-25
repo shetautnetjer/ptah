@@ -169,6 +169,10 @@ static void test_goal() {
     GoalPins pins{Sha256::hash_hex("original"), Sha256::hash_hex("contract"),
                   Sha256::hash_hex(elf)};
     CheckedBuild b{"original","contract",elf,elf,true,true};
+    constexpr GoalCheck blank;
+    static_assert(blank.flags == std::array<unsigned char,4>{0,0,0,0});
+    GoalCheck unissued;
+    check(!unissued.matched());
     check(compare_build(pins,b).matched());
     auto edit = b;
     edit.goal = "replacement";

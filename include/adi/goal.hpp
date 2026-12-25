@@ -18,7 +18,7 @@ struct CheckedBuild {
 };
 
 struct GoalCheck {
-    std::array<unsigned char, 4> flags;
+    std::array<unsigned char, 4> flags{};
     [[nodiscard]] bool matched() const noexcept {
         return flags == std::array<unsigned char, 4>{1, 1, 1, 1};
     }
