@@ -1,3 +1,4 @@
+#include "adi/revision.hpp"
 #include "adi/replay_choice.hpp"
 #include "adi/workspace.hpp"
 #include "adi/simulation.hpp"
@@ -11,6 +12,8 @@
 #include "adi/parallel.hpp"
 #include <vector>
 int main(){
+ adi::ptah::RevisionSession session("installed");
+ if(!session.receipts().empty()) return 33;
  const adi::ptah::Documents docs{{"doc",{"a needle"}}};
  int orders=0;
  if(!adi::ptah::simulate({1,1},2,[&](const auto&){ ++orders; return true; }) || orders!=2) return 14;

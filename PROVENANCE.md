@@ -55,3 +55,7 @@ Original C++20 adapter over check_retention with controlled regression tests. No
 
 Original C++20 host implementation and synthetic regressions. Uses the
 existing optional SQLite dependency. No source corpus ships with the change.
+
+PTAH-33 adds original revision session code over the existing inventory and
+native verification APIs. The SDK consumer lives in its own process.
+No external project code, traces or weights were imported.
