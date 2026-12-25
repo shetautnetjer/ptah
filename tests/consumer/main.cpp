@@ -14,6 +14,20 @@
 int main(){
  adi::ptah::RevisionSession session("installed");
  if(!session.receipts().empty()) return 33;
+ {
+    using namespace adi::ptah;
+    InventoryPolicy p{{"host","review"},{1,{}},{{"format",1}}};
+    for (const auto& [id,h] : hash_records(revision_records("installed",{}),1))
+        p.anchor.members.emplace(id,h);
+    auto read = [&] { return std::vector<Inventory>{{"host",p.anchor,p.dependencies},
+                                                   {"review",p.anchor,p.dependencies}}; };
+    (void)session.refresh(p,{},read);
+    const auto bytes = session.checkpoint();
+    RevisionSession restart("installed");
+    restart.restore(bytes,adi::Sha256::hash_hex(bytes));
+    ++p.anchor.epoch;
+    if (restart.refresh(p,{},read).coverage.empty()) return 34;
+ }
  const adi::ptah::Documents docs{{"doc",{"a needle"}}};
  int orders=0;
  if(!adi::ptah::simulate({1,1},2,[&](const auto&){ ++orders; return true; }) || orders!=2) return 14;

@@ -3,9 +3,16 @@
 #include <bit>
 #include <queue>
 
+#include <charconv>
+#include <string_view>
+
 namespace adi::ptah {
 namespace {
 constexpr std::size_t limit = 100000;
+constexpr std::size_t edge_limit = 1000000;
+bool digest_hex(const std::string& value) {
+    return value.size() == 64 && value.find_first_not_of("0123456789abcdef") == std::string::npos;
+}
 void require(bool ok, const char* message) {
     if (!ok) throw std::invalid_argument(message);
 }
@@ -206,14 +213,21 @@ void derive_many(const SourceGraph& graph, const Report& direct,
     }
 }
 
-void frame(RevisionUpdate& out, const ReceiptTable& before, const ReceiptTable& after,
-           const std::string& scope, std::uint64_t epoch, const std::string& previous) {
-    auto prefix = "ptah33 " + scope + " " + std::to_string(epoch);
+std::string prefix_for(const std::string& scope, std::uint64_t epoch) {
+    return "ptah33 " + scope + " " + std::to_string(epoch);
+}
+std::string table_root(const std::string& prefix, const ReceiptTable& table) {
     Sha256 h;
     h.update(prefix + "\n");
+    for (const auto& [id, receipt] : table) h.update(id + " " + receipt + "\n");
+    return h.hex_digest();
+}
+
+void frame(RevisionUpdate& out, const ReceiptTable& before, const ReceiptTable& after,
+           const std::string& scope, std::uint64_t epoch, const std::string& previous) {
+    auto prefix = prefix_for(scope, epoch);
     std::map<std::string, std::string> changes;
     for (const auto& [id, receipt] : after) {
-        h.update(id + " " + receipt + "\n");
         if (!before.contains(id) || before.at(id) != receipt)
             changes[id] = "put " + id + " " + receipt + "\n";
     }
@@ -222,7 +236,7 @@ void frame(RevisionUpdate& out, const ReceiptTable& before, const ReceiptTable& 
         if (changes.contains(id)) out.invalidated.insert(id);
     }
     require(changes.size() <= limit, "delta too large");
-    out.root = h.hex_digest();
+    out.root = table_root(prefix, after);
     out.delta = prefix + " " + previous + " " + out.root + " " +
                 std::to_string(changes.size()) + "\n";
     for (const auto& item : changes) out.delta += item.second;
@@ -234,8 +248,7 @@ Records revision_records(const std::string& scope, const SourceGraph& graph) {
     require(symbol(scope) && graph.size() <= limit, "scope or graph size");
     Records records{{"@scope", "ptah33 " + scope}};
     for (const auto& [id, fact] : graph) {
-        require(symbol(id) && fact.digest.size() == 64 &&
-                fact.digest.find_first_not_of("0123456789abcdef") == std::string::npos,
+        require(symbol(id) && digest_hex(fact.digest),
                 "invalid source fact");
         std::string data = scope + " " + id + " " + fact.digest + " " +
                            std::to_string(fact.head) + " " + std::to_string(fact.observed);
@@ -259,7 +272,7 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
     struct Reset { bool& busy; ~Reset() { busy = false; } } reset{busy_};
     const auto policy = supplied;
     require(graph.size() <= limit, "graph size");
-    std::size_t edges = 1000000;
+    std::size_t edges = edge_limit;
     for (const auto& row : graph) {
         require(row.second.reads.size() <= edges, "edge budget");
         edges -= row.second.reads.size();
@@ -277,10 +290,12 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
     auto digests = hash_records(revision_records(scope_, next), 1);
     auto coverage = assess(policy, read(), digests);
     require(coverage.verdict == Verdict::verified, "inventory refused");
-    bool cold = full || !plan_ || versions != versions_;
+    // Restored or failed direct plans are rebuilt from current facts.
+    // Only a committed historical snapshot can seed closure reuse.
+    bool cold = full || !epoch_ || versions != versions_;
     std::set<std::string> dirty;
     if (!cold) dirty = impacted(graph_, next);
-    bool rebuild = cold || graph_.size() != next.size();
+    bool rebuild = cold || !plan_ || graph_.size() != next.size();
     Heads heads;
     std::vector<Observation> observations;
     std::vector<Claim> claims;
@@ -303,7 +318,7 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
         observations.push_back(std::move(o));
     }
     // Discard speculative direct caches on failure; committed graph and receipts
-    // never change before both inventory reads agree. No cross-session cache.
+    // never change before both inventory reads agree. Direct plans stay process-local.
     auto candidate = rebuild ? std::make_unique<VerificationPlan>(std::move(claims))
                              : std::move(plan_);
     auto direct = candidate->refresh(heads, observations);
@@ -335,5 +350,143 @@ RevisionUpdate RevisionSession::refresh(const InventoryPolicy& supplied, const S
     root_.swap(root);
     epoch_ = epoch;
     return out;
+}
+namespace {
+constexpr std::size_t checkpoint_limit = 128 * 1024 * 1024;
+constexpr std::string_view checkpoint_tag = "ptah34-v1";
+
+// One bounded ASCII field per line. Reject noncanonical forms rather than
+// normalizing duplicate keys, alternate numbers or trailing data.
+struct Fields {
+    std::string_view rest;
+    std::string take() {
+        auto n = rest.substr(0, 65).find('\n');
+        require(n != std::string_view::npos && n != 0, "checkpoint field");
+        std::string s(rest.substr(0, n));
+        rest.remove_prefix(n + 1);
+        return s;
+    }
+    std::uint64_t number() {
+        auto s = take();
+        std::uint64_t n{};
+        auto end = s.data() + s.size();
+        auto result = std::from_chars(s.data(), end, n);
+        require(result.ec == std::errc{} && result.ptr == end &&
+                (s.size() == 1 || s.front() != '0'), "checkpoint number");
+        return n;
+    }
+    std::size_t count(std::size_t max) {
+        auto n = number();
+        require(n <= max, "checkpoint count");
+        return static_cast<std::size_t>(n);
+    }
+    std::string key(const std::string& prior) {
+        auto id = take();
+        require(symbol(id) && id > prior, "checkpoint order");
+        return id;
+    }
+};
+} // namespace
+
+std::string RevisionSession::checkpoint() const {
+    require(!busy_ && epoch_, "no committed snapshot or busy");
+    require(versions_.size() <= limit, "checkpoint version count");
+    std::string out;
+    auto field = [&](std::string_view s) { out.append(s); out.push_back('\n'); };
+    auto number = [&](std::uint64_t n) { field(std::to_string(n)); };
+    field(checkpoint_tag);
+    field(scope_);
+    number(epoch_);
+    field(root_);
+    number(authorities_.size());
+    for (const auto& id : authorities_) field(id);
+    number(versions_.size());
+    for (const auto& [name, value] : versions_) {
+        field(name);
+        number(value);
+    }
+    number(graph_.size());
+    for (const auto& [id, fact] : graph_) {
+        field(id);
+        field(fact.digest);
+        number(fact.head);
+        number(fact.observed);
+        auto it = receipts_.find(id);
+        if (it == receipts_.end()) field("-");
+        else field(it->second);
+        number(fact.reads.size());
+        for (const auto& dep : fact.reads) field(dep);
+    }
+    require(out.size() <= checkpoint_limit, "checkpoint length");
+    return out;
+}
+
+void RevisionSession::restore(const std::string& bytes, const std::string& expected_digest) {
+    require(!busy_ && !epoch_, "restore requires a fresh session");
+    require(bytes.size() <= checkpoint_limit && expected_digest.size() == 64 &&
+            Sha256::hash_hex(bytes) == expected_digest, "checkpoint pin");
+    Fields in{bytes};
+    require(in.take() == checkpoint_tag && in.take() == scope_, "checkpoint scope or format");
+    RevisionSession next(scope_);
+    next.epoch_ = in.number();
+    next.root_ = in.take();
+    require(next.epoch_ && digest_hex(next.root_), "checkpoint epoch or root");
+    auto authorities = in.count(32);
+    require(authorities >= 2, "checkpoint authorities");
+    std::string last;
+    for (std::size_t i = 0; i < authorities; ++i) {
+        last = in.key(last);
+        next.authorities_.insert(last);
+    }
+    auto versions = in.count(limit);
+    require(versions, "checkpoint versions");
+    last.clear();
+    for (std::size_t i = 0; i < versions; ++i) {
+        last = in.key(last);
+        auto value = in.number();
+        require(value, "checkpoint version");
+        next.versions_.emplace(last, value);
+    }
+    auto files = in.count(limit);
+    std::size_t edges = edge_limit;
+    last.clear();
+    for (std::size_t i = 0; i < files; ++i) {
+        last = in.key(last);
+        auto& fact = next.graph_[last];
+        fact.digest = in.take();
+        require(digest_hex(fact.digest), "checkpoint digest");
+        fact.head = in.number();
+        fact.observed = in.number();
+        auto receipt = in.take();
+        if (receipt != "-") {
+            require(digest_hex(receipt) && fact.head && fact.head == fact.observed,
+                    "checkpoint receipt");
+            next.receipts_.emplace(last, std::move(receipt));
+        }
+        auto reads = in.count(edges);
+        edges -= reads;
+        std::string previous;
+        for (std::size_t j = 0; j < reads; ++j) {
+            previous = in.key(previous);
+            fact.reads.insert(previous);
+        }
+    }
+    require(in.rest.empty(), "checkpoint suffix");
+    for (const auto& [id, fact] : next.graph_) {
+        if (!next.receipts_.contains(id)) continue;
+        for (const auto& dep : fact.reads)
+            require(next.receipts_.contains(dep), "checkpoint missing dependency");
+    }
+    require(table_root(prefix_for(scope_, next.epoch_), next.receipts_) == next.root_,
+            "checkpoint table root");
+
+    // Never deserialize executable state or manufacture live coverage. Only
+    // the host-pinned historical graph and receipts survive the restart.
+    graph_.swap(next.graph_);
+    receipts_.swap(next.receipts_);
+    authorities_.swap(next.authorities_);
+    versions_.swap(next.versions_);
+    root_.swap(next.root_);
+    epoch_ = next.epoch_;
 }
 } // namespace adi::ptah

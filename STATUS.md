@@ -130,3 +130,14 @@ incremental and 500 full randomized revisions; Python hashlib reconstructed
 all 5,000 chain receipts from independently generated direct reports.
 The original Work audit artifact was not transferred; this is a locally
 qualified recovery implementation, not a reconstruction of that archive.
+
+## PTAH-34 / LANG-22 · 2026-12-24 · review candidate
+
+Aya for project owner review. Built on PTAH-33 at 2e30af6. Local GCC Release
+passed 21/21, Clang ASan/UBSan passed 19/19, installed CLI and C++ consumer
+passed. See docs/revision.md for commands and trust boundaries. Negative
+controls include every truncated prefix of a synthetic checkpoint, old
+bytes with the current pin, authority drift and dependency rollback.
+Restored updates matched a full replay after an indirect change. The host
+must protect pin freshness and recover the consumer separately. Confirm
+companion host recovery and exact-revision CI before integration.

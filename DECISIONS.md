@@ -93,3 +93,12 @@ Retain the flat receipt grammar and resource ceiling. Share traversal by
 condensing cycles and propagating bounded batches of reachability masks;
 charge each emitted leaf hash and canonical sorting as well as traversal.
 Do not change receipt identity or allow a larger budget on retry.
+
+## PTAH-34 · proposed
+
+Preserve the committed graph, receipt table, epoch, authorities and policy
+versions across restarts. Require a fresh session and the latest independent
+digest pin. Rebuild direct checks at first refresh. Keep the existing
+PTAH-33 receipt protocol and both live inventory reads. Storage durability,
+pin freshness and consumer recovery belong to the host. No grammar, license
+or permission change.

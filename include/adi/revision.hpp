@@ -34,6 +34,10 @@ public:
     RevisionSession& operator=(const RevisionSession&) = delete;
     [[nodiscard]] RevisionUpdate refresh(const InventoryPolicy&, const SourceGraph&,
                                          const InventoryReader&, bool full = false);
+    // Canonical committed history, never live authority. Restore only into
+    // a fresh session with the latest independent, trusted SHA-256 pin.
+    [[nodiscard]] std::string checkpoint() const;
+    void restore(const std::string& bytes, const std::string& expected_digest);
     // Historical only until a new refresh returns successfully.
     [[nodiscard]] const ReceiptTable& receipts() const noexcept { return receipts_; }
 private:
