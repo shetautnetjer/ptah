@@ -111,3 +111,44 @@ A local C++20 trial on 46 Rust source files used 12 alternating pairs of
 1,750 warm lookups per build. Median batch time fell from 118.6 to 113.8 ms
 with matching location checksums. This is one local workload. The regression
 test covers alternating worktrees, invalid bindings, stale reads and refresh.
+
+## PTAH-33 / LANG-21 · 2026-12-24 · review candidate
+
+Aya implements for project owner review. Based on edge dd1fa436.
+The new revision session and installed consumer passed 21 local Release
+CTest cases and a separate installed consumer check. A callback could
+replace the policy during refresh in an early draft. Copy the policy
+before reading either authority. See docs/revision.md for limits. Next
+compare actual revision pairs and confirm exact revision CI before merge.
+
+Recovery follow-up after independent review: original 4,001-node chain
+exhausted the derived-walk budget. A separate SCC/mask implementation keeps
+the 16 million-unit ceiling and exact flat receipts. The 5,000-node chain
+passes, 6,000 fails closed with committed state preserved and a retry accepted;
+10,000 disjoint claims pass. Separate original/new replay matched 500
+incremental and 500 full randomized revisions; Python hashlib reconstructed
+all 5,000 chain receipts from independently generated direct reports.
+The original Work audit artifact was not transferred; this is a locally
+qualified recovery implementation, not a reconstruction of that archive.
+
+## PTAH-34 / LANG-22 · 2026-12-24 · review candidate
+
+Aya for project owner review. Built on PTAH-33 at 2e30af6. Local GCC Release
+passed 21/21, Clang ASan/UBSan passed 19/19, installed CLI and C++ consumer
+passed. See docs/revision.md for commands and trust boundaries. Negative
+controls include every truncated prefix of a synthetic checkpoint, old
+bytes with the current pin, authority drift and dependency rollback.
+Restored updates matched a full replay after an indirect change. The host
+must protect pin freshness and recover the consumer separately. Confirm
+companion host recovery and exact-revision CI before integration.
+
+PTAH-35 for maintainer review on #20. CTest Release, installed CLI and
+consumer passed locally. Compare changed contracts against original pins
+in LANG before integration. External host integrity remains required.
+
+Goal comparison follow-up: default-constructed GoalCheck now has all
+flags zero (unissued, fail closed). A constexpr initialization regression
+failed to compile on the old definition, and passes after the correction;
+all 21 Release CTests including restart, long-chain recovery and goal
+controls passed on the integrated candidate. Existing Rattle fixture
+source and binary hashes remain historical evidence.

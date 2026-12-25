@@ -80,3 +80,28 @@ Keep bounded evidence selection in the native host library. Compare complete alt
 Reuse the per-connection SQLite statements. Keep the generation check and
 query in the same read transaction. Release cursors and clear bindings on
 all exits. Do not share connections or reuse query results.
+
+## PTAH-33 · proposed
+
+Use VerificationPlan for direct facts. Propagate changed read sets over
+both graph versions and rebuild affected receipts from reachable leaves.
+Revalidate pinned inventory coverage twice. Fail on excessive work,
+reentrancy or authority drift. Emit a sorted delta and require an external
+root pin. The in-process cache confers no source or action authority.
+
+Retain the flat receipt grammar and resource ceiling. Share traversal by
+condensing cycles and propagating bounded batches of reachability masks;
+charge each emitted leaf hash and canonical sorting as well as traversal.
+Do not change receipt identity or allow a larger budget on retry.
+
+## PTAH-34 · proposed
+
+Preserve the committed graph, receipt table, epoch, authorities and policy
+versions across restarts. Require a fresh session and the latest independent
+digest pin. Rebuild direct checks at first refresh. Keep the existing
+PTAH-33 receipt protocol and both live inventory reads. Storage durability,
+pin freshness and consumer recovery belong to the host. No grammar, license
+or permission change.
+
+PTAH-35 proposes separate original pins and checked candidate inputs.
+Never let model output replace a pin or waive a required evidence check.

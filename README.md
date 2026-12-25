@@ -91,3 +91,17 @@ See [persistent search and deterministic simulation](docs/persistence.md)
 for the optional SQLite-backed host library and bounded schedule explorer.
 
 See [bounded replay choice](docs/replay-choice.md) for comparing candidate behavior against captured observations.
+
+[PTAH-33](docs/revision.md) adds resident checks over changing source graphs with versioned receipt updates.
+
+[PTAH-34](docs/revision.md#ptah-34--restarting-a-session) preserves
+historical receipts across restarts with an externally pinned checkpoint.
+Require fresh coverage before reuse.
+
+## PTAH-35 · review candidate
+
+The installed adi/goal.hpp compares original goal bytes, source including
+the contract and the entire executable against trusted host pins. Require
+byte agreement with the verifier verdict and successful host checks.
+The host controls toolchain provenance, freshness and input bounds.
+This comparator cannot validate a proof or authorize execution by itself.
