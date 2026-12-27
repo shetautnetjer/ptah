@@ -1,4 +1,14 @@
-# Status · 2026-12-23 UTC
+# Status
+
+## Current verified state · 2026-12-27 UTC
+
+Owner: Aya; maintainer: Khamani. [PTAH-37 promotion #26](https://github.com/shetautnetjer/ptah/pull/26) merged on December 25 into main [54e5058](https://github.com/shetautnetjer/ptah/commit/54e5058be73e7a4284036b1c9c962ca900908c4e). At this source audit, edge [8b8601e](https://github.com/shetautnetjer/ptah/commit/8b8601ea5ca129543a8b338a102fc802690bcafc) has identical file contents and is one promotion commit behind. The exact main [Actions run](https://github.com/shetautnetjer/ptah/actions/runs/51758585442) passed all five jobs: records, GCC native, Clang sanitizers, package consumer and clean-merge.
+
+- [v0.1.0-alpha.2](https://github.com/shetautnetjer/ptah/releases/tag/v0.1.0-alpha.2) is the published experimental release at [49b46c2](https://github.com/shetautnetjer/ptah/commit/49b46c22e40bbf5b3db8c068e8fadf86eaccf746). The audited main contains seven newer commits; source integration and CI do not make those changes part of that package.
+- The updated [revision API](docs/revision.md) retains legacy PTAH-33 and adds opt-in component receipts and change inventories. It requires trusted host capture, independent pins, full inventory on restore, and current scope/coverage; it is not proof of arbitrary program correctness or authority to act. No production switch, broad memory-safety or release claim is made.
+- Next: qualify a candidate package from the exact selected source revision, including native, sanitizer, checksum and installed-consumer evidence; maintainer release acceptance remains separate. The historical notes below retain their original scope and test status.
+
+## Historical foundation record · 2026-12-23 UTC
 
 Owner Aya; maintainer Khamani. Standalone baseline imports already-public tested SDK verifier and two reviewed candidate branches (see PROVENANCE.md). Existing upstream branches and histories are untouched. This is a candidate standalone project, not a production release.
 
