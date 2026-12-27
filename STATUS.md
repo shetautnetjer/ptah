@@ -1,5 +1,11 @@
 # Status
 
+## Foundation status: shared project-record freshness gate
+
+- Purpose: Require the canonical Foundation checker in the existing records job so substantive PR changes need a new or revised structured status entry, preserving existing record requirements and native verification gates.
+- Evidence: The proposed read-only policy checkout is pinned to cognitive-sdk [945979e](https://github.com/shetautnetjer/cognitive-sdk/commit/945979ea62515861883ba5fb7d825488b5bfa9bd); the repository checkout retains exact PR parent validation, fixtures run from a separate policy checkout, and candidate CI remains pending review.
+- Next action: Verify the exact-hosted candidate, inspect checks and independent fixtures, then promote only after independent review and current required CI; this gate does not establish semantic accuracy or release readiness.
+
 ## Current verified state · 2026-12-27 UTC
 
 Owner: Aya; maintainer: Khamani. [PTAH-37 promotion #26](https://github.com/shetautnetjer/ptah/pull/26) merged on December 25 into main [54e5058](https://github.com/shetautnetjer/ptah/commit/54e5058be73e7a4284036b1c9c962ca900908c4e). At this source audit, edge [8b8601e](https://github.com/shetautnetjer/ptah/commit/8b8601ea5ca129543a8b338a102fc802690bcafc) has identical file contents and is one promotion commit behind. The exact main [Actions run](https://github.com/shetautnetjer/ptah/actions/runs/51758585442) passed all five jobs: records, GCC native, Clang sanitizers, package consumer and clean-merge.
